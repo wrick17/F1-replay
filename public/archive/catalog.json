@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-11-22T11:24:17.158Z",
+  "updatedAt": "2026-11-28T21:41:28.720Z",
   "sessions": [
     {
       "year": 2026,
@@ -2534,6 +2534,59 @@
         "url": "objects/b220845f7036e8c63c020b2d6699405804c8af85f48a45807d4d3e5cbe67a4ae.json",
         "sha256": "b220845f7036e8c63c020b2d6699405804c8af85f48a45807d4d3e5cbe67a4ae",
         "bytes": 12466
+      }
+    },
+    {
+      "year": 2026,
+      "round": 22,
+      "sessionKey": 11424,
+      "meetingKey": 1301,
+      "type": "Qualifying",
+      "meeting": {
+        "meeting_key": 1301,
+        "meeting_name": "Qatar Grand Prix",
+        "meeting_official_name": "FORMULA 1 QATAR AIRWAYS QATAR GRAND PRIX 2026",
+        "location": "Lusail",
+        "country_key": 149,
+        "country_code": "QAT",
+        "country_name": "Qatar",
+        "country_flag": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Flags%2016x9/qatar-flag.png",
+        "circuit_key": 150,
+        "circuit_short_name": "Lusail",
+        "circuit_type": "Permanent",
+        "circuit_info_url": "https://api.multiviewer.app/api/v1/circuits/150/2026",
+        "circuit_image": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Track%20icons%204x3/Qatar%20carbon.png",
+        "gmt_offset": "03:00:00",
+        "date_start": "2026-11-27T13:30:00+00:00",
+        "date_end": "2026-11-29T18:00:00+00:00",
+        "year": 2026,
+        "is_cancelled": false
+      },
+      "session": {
+        "session_key": 11424,
+        "session_type": "Qualifying",
+        "session_name": "Qualifying",
+        "date_start": "2026-11-28T18:00:00+00:00",
+        "date_end": "2026-11-28T19:00:00+00:00",
+        "meeting_key": 1301,
+        "circuit_key": 150,
+        "circuit_short_name": "Lusail",
+        "country_key": 149,
+        "country_code": "QAT",
+        "country_name": "Qatar",
+        "location": "Lusail",
+        "gmt_offset": "03:00:00",
+        "year": 2026,
+        "is_cancelled": false
+      },
+      "status": {
+        "replay": "ready",
+        "car": "ready"
+      },
+      "manifest": {
+        "url": "objects/e4c0487a31decfb3a23e638b334ac4d55eeb0531d747757e0399627ee0f182b6.json",
+        "sha256": "e4c0487a31decfb3a23e638b334ac4d55eeb0531d747757e0399627ee0f182b6",
+        "bytes": 8127
       }
     },
     {
