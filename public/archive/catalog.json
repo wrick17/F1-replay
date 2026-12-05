@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-11-29T20:25:57.047Z",
+  "updatedAt": "2026-12-05T18:55:41.543Z",
   "sessions": [
     {
       "year": 2026,
@@ -2640,6 +2640,59 @@
         "url": "objects/852e8ee73766cd24a449b8bf678be2932828a689947684f220dc464b43b15c41.json",
         "sha256": "852e8ee73766cd24a449b8bf678be2932828a689947684f220dc464b43b15c41",
         "bytes": 11983
+      }
+    },
+    {
+      "year": 2026,
+      "round": 23,
+      "sessionKey": 11432,
+      "meetingKey": 1302,
+      "type": "Qualifying",
+      "meeting": {
+        "meeting_key": 1302,
+        "meeting_name": "Abu Dhabi Grand Prix",
+        "meeting_official_name": "FORMULA 1 ETIHAD AIRWAYS ABU DHABI GRAND PRIX 2026",
+        "location": "Yas Marina",
+        "country_key": 21,
+        "country_code": "UAE",
+        "country_name": "United Arab Emirates",
+        "country_flag": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Flags%2016x9/united-arab-emirates-flag.png",
+        "circuit_key": 70,
+        "circuit_short_name": "Yas Marina Circuit",
+        "circuit_type": "Permanent",
+        "circuit_info_url": "https://api.multiviewer.app/api/v1/circuits/70/2026",
+        "circuit_image": "https://media.formula1.com/content/dam/fom-website/2018-redesign-assets/Track%20icons%204x3/Abu Dhabi%20carbon.png",
+        "gmt_offset": "04:00:00",
+        "date_start": "2026-12-04T09:30:00+00:00",
+        "date_end": "2026-12-06T15:00:00+00:00",
+        "year": 2026,
+        "is_cancelled": false
+      },
+      "session": {
+        "session_key": 11432,
+        "session_type": "Qualifying",
+        "session_name": "Qualifying",
+        "date_start": "2026-12-05T14:00:00+00:00",
+        "date_end": "2026-12-05T15:00:00+00:00",
+        "meeting_key": 1302,
+        "circuit_key": 70,
+        "circuit_short_name": "Yas Marina Circuit",
+        "country_key": 21,
+        "country_code": "UAE",
+        "country_name": "United Arab Emirates",
+        "location": "Yas Marina",
+        "gmt_offset": "04:00:00",
+        "year": 2026,
+        "is_cancelled": false
+      },
+      "status": {
+        "replay": "ready",
+        "car": "ready"
+      },
+      "manifest": {
+        "url": "objects/da5bfc3f97c53836d3a7b2be2ec9a723b45bc255facad421d6f52b617f37f062.json",
+        "sha256": "da5bfc3f97c53836d3a7b2be2ec9a723b45bc255facad421d6f52b617f37f062",
+        "bytes": 8127
       }
     },
     {
