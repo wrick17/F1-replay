@@ -289,7 +289,7 @@ const toResultRowFromRace = (
   const driverName = asDriverName(entry.Driver?.givenName, entry.Driver?.familyName);
   const matchedDriver = findMatchingDriver(driverName, lookup);
   const teamName = getTeamDisplayName(
-    matchedDriver?.team_name ?? entry.Constructor?.name ?? "Unknown",
+    matchedDriver?.team_name || entry.Constructor?.name || "Unknown",
   );
 
   return {
@@ -316,7 +316,7 @@ const toResultRowFromQualifying = (
   const driverName = asDriverName(entry.Driver?.givenName, entry.Driver?.familyName);
   const matchedDriver = findMatchingDriver(driverName, lookup);
   const teamName = getTeamDisplayName(
-    matchedDriver?.team_name ?? entry.Constructor?.name ?? "Unknown",
+    matchedDriver?.team_name || entry.Constructor?.name || "Unknown",
   );
 
   return {
@@ -411,7 +411,7 @@ const buildStintSummaries = (
     .map(([driverNumber, driverStints]) => {
       const driver = driverByNumber.get(driverNumber);
       const driverName = driver?.full_name ?? `Driver #${driverNumber}`;
-      const teamName = getTeamDisplayName(driver?.team_name ?? "Unknown");
+      const teamName = getTeamDisplayName(driver?.team_name || "Unknown");
       const labels = driverStints
         .sort((a, b) => a.lap_start - b.lap_start)
         .map((stint) => `${stint.compound}: L${stint.lap_start}-L${stint.lap_end}`);
@@ -452,7 +452,7 @@ const buildLapMetrics = (
     .map(([driverNumber, driverLaps]) => {
       const driver = driverByNumber.get(driverNumber);
       const driverName = driver?.full_name ?? `Driver #${driverNumber}`;
-      const teamName = getTeamDisplayName(driver?.team_name ?? "Unknown");
+      const teamName = getTeamDisplayName(driver?.team_name || "Unknown");
       const validLaps = driverLaps.filter((lap) => Number.isFinite(lap.lap_duration));
 
       const avgLap = average(validLaps.map((lap) => lap.lap_duration));

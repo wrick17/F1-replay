@@ -298,7 +298,7 @@ export const enrichDriverStandings = (standings: StandingsEntry[], drivers: Open
   const lookup = buildDriverLookup(drivers);
   return standings.map((entry) => {
     const matched = findMatchingDriver(entry, lookup);
-    const teamName = getTeamDisplayName(matched?.team_name ?? entry.team);
+    const teamName = getTeamDisplayName(matched?.team_name || entry.team);
     return {
       ...entry,
       team: teamName,

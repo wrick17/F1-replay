@@ -243,6 +243,12 @@ export const buildSessionArchive = async (
 
 export const decodeCore = (core: ArchiveCore): ReplaySessionData => ({
   ...core.payload,
+  // OpenF1 can leave a driver's team and colour null, as for a stand-in in Mexico City 2026.
+  drivers: core.payload.drivers.map((driver) => ({
+    ...driver,
+    team_name: driver.team_name ?? "",
+    team_colour: driver.team_colour ?? "9CA3AF",
+  })),
   telemetryByDriver: Object.fromEntries(
     Object.entries(core.payload.telemetryByDriver).map(([driver, telemetry]) => [
       driver,

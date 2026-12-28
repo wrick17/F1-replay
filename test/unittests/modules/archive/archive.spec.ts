@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   buildSessionArchive,
+  decodeCore,
   findChunkAt,
   loadArchivedTrackGeometry,
   loadCatalog,
@@ -184,6 +185,12 @@ describe("static replay archive", () => {
     ]);
     expect(source.telemetryByDriver[1].laps.map((lap) => lap.lap_number)).toEqual([2, 1, 3]);
     expect(source.raceControl.map((event) => event.message)).toEqual(["b", "a"]);
+  });
+
+  it("fills in a driver's missing team and colour", () => {
+    const drivers = [{ ...replay.drivers[0], team_name: null, team_colour: null }];
+    const core = { payload: { ...replay, drivers } } as unknown as Parameters<typeof decodeCore>[0];
+    expect(decodeCore(core).drivers[0]).toMatchObject({ team_name: "", team_colour: "9CA3AF" });
   });
 
   it("keeps car samples for substitute drivers absent from replay core", async () => {
