@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import catalog from "../../src/modules/replay/data/circuitElevations.json";
-import { elevateReplayTrack3D, matchReplayElevationProfile3D } from "../../src/modules/replay/utils/replayElevation3d.util";
+import { elevateReplayTrack3D, matchReplayElevationProfile3D, REPLAY_BRIDGE_CLEARANCE_3D } from "../../src/modules/replay/utils/replayElevation3d.util";
 
 const lap = Array.from({ length: 1000 }, (_, i) => ({
   x: Math.cos(i / 1000 * Math.PI * 2),
@@ -18,7 +18,7 @@ test("Suzuka profile has distinct crossing levels, a closed seam and scale-indep
   expect(upper).toBeGreaterThan(lower);
   const miniatureProfile = { ...profile, geometry: { ...profile.geometry, anchors: profile.geometry.anchors.map(([p, x, z]) => [p, x * 0.45, z * 0.45]) } };
   const miniature = elevateReplayTrack3D(lap.map(p => ({ x: p.x * 0.45, z: p.z * 0.45 })), 46, [miniatureProfile]);
-  expect(miniature.points[Math.round(bridge!.upperProgress * 1000)].y! - miniature.points[Math.round(bridge!.lowerProgress * 1000)].y!).toBeGreaterThanOrEqual(0.01799);
+  expect(miniature.points[Math.round(bridge!.upperProgress * 1000)].y! - miniature.points[Math.round(bridge!.lowerProgress * 1000)].y!).toBeGreaterThanOrEqual(REPLAY_BRIDGE_CLEARANCE_3D - 0.00001);
   const enlargedProfile = { ...profile, geometry: { ...profile.geometry, anchors: profile.geometry.anchors.map(([p, x, z]) => [p, x * 2 + 3, z * 2 - 4]) } };
   const enlarged = elevateReplayTrack3D(lap.map(p => ({ x: p.x * 2 + 3, z: p.z * 2 - 4 })), 46, [enlargedProfile]);
   expect(enlarged.points[400].y!).toBeCloseTo(points[400].y! * 2, 10);

@@ -1,3 +1,6 @@
+import { runReplayBuild3D } from "../../src/modules/replay/utils/replayBuild3d.util";
+import { createReplayFramePacker, createReplayFrameUnpacker } from "../../src/modules/replay/utils/replaySceneWire3d.util";
+import type { ReplaySessionData } from "../../src/modules/replay/types/openf1.types";
 import { expect,test } from "bun:test";
 import {BoxGeometry,CatmullRomCurve3,MeshStandardMaterial,Vector3} from "three/webgpu";
 import {createReplayInstances3D,replayFloodlightHeights3D,replayFloodlightPlacements3D,replayFloodlightProgresses3D} from "../../src/modules/replay/utils/replayWorld3d.util";
@@ -32,4 +35,28 @@ test("floodlights cover the full circuit and pit lane",()=>{
  expect(replayFloodlightHeights3D(.2,.1,true)).toEqual({baseY:.2,headY:.22});
  expect(replayFloodlightHeights3D(.1,.1,true).headY).toBeCloseTo(.12);
  expect(replayFloodlightHeights3D(.2,.1,false).headY).toBeCloseTo(.208);
+});
+
+
+test("cancelled builds run generator cleanup", async () => {
+ let cleaned = false;
+ function* build(): Generator<number, void, void> { try { yield 0.5; yield 1; } finally { cleaned = true; } }
+ const controller = new AbortController();
+ await expect(runReplayBuild3D(build(), { signal: controller.signal, onProgress: () => controller.abort() })).rejects.toThrow();
+ expect(cleaned).toBe(true);
+});
+
+test("worker frame round trip keeps locations and sends only changed drivers", () => {
+ const locations = [{ timestampMs: 42, x: 1, y: 2, z: 3 }];
+ const data = { raceControl: [], telemetryByDriver: { 1: { locations, laps: [], stints: [], positions: [] } }, teamRadios: [], overtakes: [], weather: [] } as unknown as ReplaySessionData;
+ const pack = createReplayFramePacker(), unpack = createReplayFrameUnpacker();
+ const first = pack({ data });
+ expect(unpack(first.packed).data!.telemetryByDriver[1].locations).toEqual(locations);
+ const unchanged = pack({ data });
+ expect(unchanged.packed.data!.session).toBeUndefined();
+ expect(Object.keys(unchanged.packed.data!.locations)).toHaveLength(0);
+ const changed = { ...data, telemetryByDriver: { 1: { ...data.telemetryByDriver[1], locations: [{ ...locations[0], x: 5 }] } } };
+ const next = pack({ data: changed });
+ expect(Object.keys(next.packed.data!.locations)).toEqual(["1"]);
+ expect(unpack(next.packed).data!.telemetryByDriver[1].locations[0].x).toBe(5);
 });

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CircuitSurroundings } from "../types/circuitSurroundings.types";
-import { validateCircuitSurroundings } from "../utils/circuitSurroundings.util";
+import {
+  mirrorCircuitSurroundings,
+  validateCircuitSurroundings,
+} from "../utils/circuitSurroundings.util";
 import { matchReplayElevationProfile3D } from "../utils/replayElevation3d.util";
 import type { NormalizedPosition } from "../utils/telemetry.util";
 import { toTrackPoints3D } from "../utils/track3d.util";
@@ -20,7 +23,7 @@ export const useCircuitSurroundings = (
       if (!response.ok) return;
       const body = await response.text();
       if (body.length > 20_000_000) throw new Error("Circuit surroundings exceed size limit");
-      const next = validateCircuitSurroundings(JSON.parse(body));
+      const next = mirrorCircuitSurroundings(validateCircuitSurroundings(JSON.parse(body)));
       if (!controller.signal.aborted && next.circuitKey === circuitKey) setData(next);
     })()
       .catch(() => {

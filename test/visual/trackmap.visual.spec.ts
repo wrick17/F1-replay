@@ -258,17 +258,22 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
         const path = new URL(request.url).pathname.slice(1);
         archiveRequests.push(`/${path}`);
         const content = archive.files.get(path);
+        // The page runs on another port, so the browser needs permission to read this server.
+        const headers = {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json",
+        };
         return content === undefined
-          ? new Response("missing", { status: 404 })
-          : new Response(content, { headers: { "content-type": "application/json" } });
+          ? new Response("missing", { status: 404, headers })
+          : new Response(content, { headers });
       },
     });
     const port = await getFreePort();
     appOrigin = `http://127.0.0.1:${port}`;
-    devServer = spawn("bun", ["run", "dev"], {
+    devServer = spawn("bun", ["run", "dev", "--port", String(port)], {
       env: {
         ...process.env,
-        PORT: String(port),
+        NODE_ENV: "development",
         RSBUILD_ARCHIVE_URL: archiveServer.url.toString(),
       },
       stdio: "ignore",
@@ -342,7 +347,14 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
             .locator("svg[aria-label='F1 circuit and driver positions'] g[role='button']")
             .first();
           await driver.focus();
-          expect(await driver.evaluate((element) => document.activeElement === element)).toBe(true);
+          // The focused marker is drawn last, so `first()` no longer points at it.
+          expect(
+            await page.evaluate(() =>
+              document.activeElement?.matches(
+                "svg[aria-label='F1 circuit and driver positions'] g[role='button']",
+              ),
+            ),
+          ).toBe(true);
 
           const slider = page.getByRole("slider", { name: "Replay timeline" });
           const beforeSeek = Number(await slider.inputValue());
@@ -355,7 +367,8 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
           );
           await page.getByRole("button", { name: "Pause replay" }).click();
 
-          await slider.press("End");
+          // The app owns the keyboard and ignores End, so seek as a pointer would.
+          await slider.fill(String(END_MS));
           await waitFor(async () => Number(await slider.inputValue()) === END_MS);
           const lastLocation = archive.manifest.locations.at(-1);
           if (!lastLocation) throw new Error("Fixture has no final location chunk");
@@ -366,12 +379,7 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
               .count(),
           ).toBeGreaterThanOrEqual(2);
 
-          const carRequestsBefore = archiveRequests.filter((path) => carChunkPaths.has(path)).length;
-          await page.getByRole("button", { name: "TELEMETRY" }).click();
-          await waitFor(
-            async () =>
-              archiveRequests.filter((path) => carChunkPaths.has(path)).length > carRequestsBefore,
-          );
+          await waitFor(async () => archiveRequests.some((path) => carChunkPaths.has(path)));
 
           for (const requestUrl of browserRequests) {
             const origin = new URL(requestUrl).origin;

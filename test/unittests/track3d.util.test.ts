@@ -1,3 +1,7 @@
+import { buildTrack, toReplayPlane } from "../../src/modules/replay/services/trackBuilder.service";
+import { createReplayCarMotion3D } from "../../src/modules/replay/utils/replayCarMotion3d.util";
+import { createReplayPitPlan3D, pitLaneOffset3D } from "../../src/modules/replay/utils/replayPitLane3d.util";
+import type { ReplaySessionData } from "../../src/modules/replay/types/openf1.types";
 import { describe, expect, test } from "bun:test";
 import { buildTrackRibbon3D, cornerKerbSections3D, cleanTrackPoints3D, distanceToTrack3D, getTrackBounds3D, offsetTrackFrame3D, projectTrackPosition3D, spaceKerbFrames3D, selectPitBoxRow3D, smoothTrackAngle3D, terrainHeight3D, terrainRoadClearance3D, retainingWallNeeded3D, trackFootprintIsClear3D, toTrackPoints3D } from "../../src/modules/replay/utils/track3d.util";
 
@@ -243,4 +247,58 @@ test("retaining walls require a sustained real terrain drop, not normal clearanc
  expect(retainingWallNeeded3D([.002,.015],[.002,.014])).toBe(false);
  expect(retainingWallNeeded3D([.012,.011],[.014,.01])).toBe(true);
  expect(retainingWallNeeded3D([.0066,.00605],[.0077,.0055],.003)).toBe(false);
+});
+
+
+test("pit plans place every team, clear the main road and fall back to the standard speed limit", () => {
+ const route = (x: number) => Array.from({ length: 101 }, (_, i) => ({ point: { x, z: i * 0.006 }, tangent: { x: 0, z: 1 } }));
+ const data = { meeting: { year: 2030, circuit_key: 999 }, drivers: ["Alpha", "Beta", "Gamma"].map(team_name => ({ team_name, team_colour: "ffffff" })) } as ReplaySessionData;
+ const plan = createReplayPitPlan3D({ pitRoute: route(0.003), trackRoute: route(0), data, metersToWorld: 0.0006 })!;
+ expect(plan.bays.map(bay => bay.teamName).sort()).toEqual(["Alpha", "Beta", "Gamma"]);
+ expect(plan.bays.every(bay => !bay.measured)).toBe(true);
+ expect(plan.fastLaneOffsetM).toBeCloseTo(6.5);
+ expect(plan.speedLimitKmh).toBe(80);
+ expect(pitLaneOffset3D(plan, plan.limitStartM)).toBe(0);
+ expect(pitLaneOffset3D(plan, (plan.limitStartM + plan.limitEndM) / 2)).toBeCloseTo(plan.fastLaneOffsetM);
+});
+
+
+test("cars at the same recorded location separate and return to the same pose after a seek", () => {
+ const trackRoute = Array.from({ length: 101 }, (_, i) => {
+  const angle = i * Math.PI * 2 / 100;
+  return { point: { x: Math.cos(angle), z: Math.sin(angle) }, tangent: { x: -Math.sin(angle), z: Math.cos(angle) } };
+ });
+ const motion = createReplayCarMotion3D({ trackRoute, pitRoute: [], metersToWorld: 0.0006 });
+ const state = { position: { x: 1, y: 0, z: 0 }, direction: { x: 0, y: 1, z: 0 }, color: "#ffffff", locationStatus: "live" as const };
+ const input = { driverStates: { 1: state, 2: state }, environment: { timeMs: 1000, rainfall: 0 }, overviewScale: 1 };
+ const first = structuredClone([...motion.update(input)]);
+ expect(Math.hypot(first[0][1].position.x - first[1][1].position.x, first[0][1].position.z - first[1][1].position.z)).toBeGreaterThan(0);
+ motion.update({ ...input, environment: { ...input.environment, timeMs: 5000 } });
+ const back = [...motion.update(input)];
+ for (let i = 0; i < first.length; i++) {
+  expect(back[i][1].position.x).toBeCloseTo(first[i][1].position.x, 8);
+  expect(back[i][1].position.z).toBeCloseTo(first[i][1].position.z, 8);
+ }
+});
+
+
+test("pit anchor keeps race and session boxes at the same ground positions", () => {
+ const anchor = { x: 577.27, y: -914.62 };
+ const points: [number, number][] = [[-1000, -2000], [3000, -2000], [3000, 2000], [-1000, 2000]];
+ const data = { meeting: { year: 2026, circuit_key: 12 }, drivers: ["McLaren", "Mercedes", "Ferrari"].map(team_name => ({ team_name, team_colour: "ffffff" })), trackGeometry: { points, rotation: 0, source: "circuit", pitLane: [[-500, anchor.y], [2500, anchor.y]] } } as unknown as ReplaySessionData;
+ const n = buildTrack(data).normalization;
+ const route = (start: number, end: number, y: number) => Array.from({ length: 101 }, (_, i) => {
+  const rawX = start + (end - start) * i / 100;
+  const point = toReplayPlane({ x: (rawX - n.offset.x) * n.scale, y: (y - n.offset.y) * n.scale, z: 0 });
+  return { point: { x: point.x, z: point.y }, tangent: { x: 1, z: 0 } };
+ });
+ const trackRoute = route(-500, 2500, anchor.y + 30);
+ const make = (start: number) => createReplayPitPlan3D({ pitRoute: route(start, 2500, anchor.y), trackRoute, data, metersToWorld: n.scale })!;
+ const race = make(-500), session = make(-200);
+ expect(race.bays).toHaveLength(3);
+ for (let i = 0; i < race.bays.length; i++) {
+  expect(session.bays[i].teamName).toBe(race.bays[i].teamName);
+  expect(session.bays[i].point.x).toBeCloseTo(race.bays[i].point.x, 8);
+  expect(session.bays[i].point.z).toBeCloseTo(race.bays[i].point.z, 8);
+ }
 });

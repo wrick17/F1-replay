@@ -1,4 +1,31 @@
-import type { CircuitSurroundings } from "../types/circuitSurroundings.types";
+import type { CircuitSurroundings, MapPoint, MapPolygon } from "../types/circuitSurroundings.types";
+
+/** Map files keep y to the north; the replay plane has it down the map, as `toReplayPlane` does. */
+export const mirrorCircuitSurroundings = (data: CircuitSurroundings): CircuitSurroundings => {
+  const point = ([x, y]: MapPoint): MapPoint => [x, -y];
+  // Mirroring turns a ring's direction round; walls and roofs rely on the original one.
+  const polygon = (rings: MapPolygon): MapPolygon => rings.map((ring) => ring.map(point).reverse());
+  const { terrain } = data;
+  return {
+    ...data,
+    geometry: {
+      ...data.geometry,
+      anchors: data.geometry.anchors.map(([progress, x, z]) => [progress, x, -z]),
+    },
+    coverage: polygon(data.coverage),
+    buildings: data.buildings.map((item) => ({ ...item, polygons: item.polygons.map(polygon) })),
+    roads: data.roads.map((item) => ({ ...item, points: item.points.map(point) })),
+    areas: data.areas.map((item) => ({ ...item, polygons: item.polygons.map(polygon) })),
+    terrain: terrain && {
+      ...terrain,
+      bounds: [terrain.bounds[0], -terrain.bounds[3], terrain.bounds[2], -terrain.bounds[1]],
+      heights: Array.from({ length: terrain.height }, (_, row) => {
+        const start = (terrain.height - 1 - row) * terrain.width;
+        return terrain.heights.slice(start, start + terrain.width);
+      }).flat(),
+    },
+  };
+};
 
 /** Fail closed before externally generated coordinates reach SVG or GPU buffers. */
 export const validateCircuitSurroundings = (value: unknown): CircuitSurroundings => {

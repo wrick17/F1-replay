@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import elevationCatalog from "../../src/modules/replay/data/circuitElevations.json";
 import type { CircuitSurroundings } from "../../src/modules/replay/types/circuitSurroundings.types";
-import { validateCircuitSurroundings } from "../../src/modules/replay/utils/circuitSurroundings.util";
+import { mirrorCircuitSurroundings, validateCircuitSurroundings } from "../../src/modules/replay/utils/circuitSurroundings.util";
 
 const fixture = (): CircuitSurroundings => ({
   schemaVersion: 1,
@@ -66,4 +66,18 @@ test("every archived circuit ships a loadable map and terrain grid", async () =>
       (data.terrain?.width ?? 0) * (data.terrain?.height ?? 0),
     );
   }
+});
+
+
+test("mirroring preserves polygon winding and reverses terrain rows", () => {
+  const original = fixture();
+  const mirrored = mirrorCircuitSurroundings(original);
+  const signedArea = (ring: number[][]) => ring.reduce((sum, point, i) => {
+    const next = ring[(i + 1) % ring.length];
+    return sum + point[0] * next[1] - next[0] * point[1];
+  }, 0);
+  expect(signedArea(mirrored.coverage[0])).toBe(signedArea(original.coverage[0]));
+  expect(mirrored.terrain!.heights).toEqual([15, 20, 10, 12]);
+  expect(mirrored.terrain!.bounds).toEqual([0, -1, 1, -0]);
+  expect(original.terrain!.heights).toEqual([10, 12, 15, 20]);
 });

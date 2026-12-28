@@ -99,6 +99,15 @@ export const rotateTrackPoint = (
   };
 };
 
+/**
+ * The one way from recorded coordinates (y to the north) to the plane the replay draws on,
+ * where y and the 3D z axis point down the map. Without the flip the circuit is a mirror image.
+ */
+export const toReplayPlane = (point: NormalizedPosition, rotation = 0): NormalizedPosition => {
+  const turned = rotateTrackPoint(point, rotation);
+  return { ...turned, y: -turned.y };
+};
+
 export const buildTrackGeometry = (data: ReplaySessionData): TrackGeometry | undefined => {
   const supplied = data.trackGeometry;
   return supplied &&

@@ -119,7 +119,8 @@ export const TrackView = ({
   selectedDrivers,
   className,
   surroundings,
-}: TrackViewProps) => {
+  inert = false,
+}: TrackViewProps & { inert?: boolean }) => {
   const [focusedDriver, setFocusedDriver] = useState<number | null>(null);
   const [hoveredDriver, setHoveredDriver] = useState<number | null>(null);
   const scaledTrack = useMemo(() => trackPath.map(toPoint2D), [trackPath]);
@@ -155,14 +156,11 @@ export const TrackView = ({
     observer.observe(svg);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
-    const flat = svg.closest(".replay-flat");
-    flat?.addEventListener("transitionend", measure);
     measure();
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure);
-      flat?.removeEventListener("transitionend", measure);
     };
   }, [bounds]);
   const pitD = useMemo(
@@ -251,117 +249,132 @@ export const TrackView = ({
     visibleLabels.add(entry.driverNumber);
   }
 
+  const viewBox = `${bounds.minX - VIEWBOX_PADDING} ${bounds.minY - VIEWBOX_PADDING} ${Math.max(bounds.width, 1) + VIEWBOX_PADDING * 2} ${Math.max(bounds.height, 1) + VIEWBOX_PADDING * 2}`;
+
   return (
-    // biome-ignore lint/a11y/useSemanticElements: SVG group preserves interactive driver markers in the accessibility tree
-    <svg
-      ref={svgRef}
-      style={{ overflow: "visible" }}
-      className={className}
-      viewBox={`${bounds.minX - VIEWBOX_PADDING} ${bounds.minY - VIEWBOX_PADDING} ${Math.max(bounds.width, 1) + VIEWBOX_PADDING * 2} ${Math.max(bounds.height, 1) + VIEWBOX_PADDING * 2}`}
-      preserveAspectRatio="xMidYMid meet"
-      aria-label="F1 circuit and driver positions"
-      role="group"
-    >
-      <title>F1 circuit and driver positions</title>
-      <desc>Focus a driver marker to show the full driver name, position, and team.</desc>
+    <div className={`relative ${className ?? ""}`}>
+      {/* Thousands of shapes: kept out of the inert layer, which restyles all it contains. */}
       {surroundings && (
-        <MapBackdrop surroundings={surroundings} bounds={mapVisibleBounds ?? bounds} />
-      )}
-      <TrackBase pathD={pathD} pitD={pitD} />
-      {entries.map((entry) => (
-        // biome-ignore lint/a11y/useSemanticElements: SVG has no native button; keyboard activation and focus are provided
-        <g
-          key={entry.driverNumber}
-          transform={`translate(${entry.point.x}, ${entry.point.y})`}
-          tabIndex={0}
-          role="button"
-          onClick={() => setFocusedDriver(entry.driverNumber)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              setFocusedDriver(entry.driverNumber);
-            }
-          }}
-          aria-label={`Position ${entry.state.racePosition ?? "unknown"}, ${entry.fullName}, ${driverTeams[entry.driverNumber]?.name ?? ""}${locationNote(entry.state.locationStatus) ? `, ${locationNote(entry.state.locationStatus).toLowerCase()}` : ""}`}
-          onFocus={() => setFocusedDriver(entry.driverNumber)}
-          onBlur={() => setFocusedDriver(null)}
-          onMouseEnter={() => setHoveredDriver(entry.driverNumber)}
-          onMouseLeave={() => setHoveredDriver(null)}
-          style={{ outline: "none" }}
+        <svg
+          style={{ overflow: "visible" }}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          viewBox={viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          aria-hidden="true"
         >
-          <title>{`${entry.fullName}${locationNote(entry.state.locationStatus) ? ` · ${locationNote(entry.state.locationStatus)}` : ""}`}</title>
-          <circle
-            r={entry.selected || entry.driverNumber === focusedDriver ? 9 : 7}
-            fill={entry.state.color}
-            stroke={entry.driverNumber === activeDriver ? "#fff" : "#0c111a"}
-            strokeWidth="2"
-            strokeDasharray={entry.state.locationStatus === "stale" ? "3 2" : undefined}
-          />
-          {visibleLabels.has(entry.driverNumber) && (
-            <g data-track-caption={entry.driverNumber}>
-              <rect
-                x="9"
-                y="-10"
-                width="49"
-                height="20"
-                rx="4"
-                fill="#101722"
-                fillOpacity="0.92"
-                stroke={
-                  entry.selected || entry.driverNumber === activeDriver
-                    ? entry.state.color
-                    : "#344052"
+          <MapBackdrop surroundings={surroundings} bounds={mapVisibleBounds ?? bounds} />
+        </svg>
+      )}
+      <div className="replay-flat relative h-full w-full" inert={inert} aria-hidden={inert}>
+        {/* biome-ignore lint/a11y/useSemanticElements: SVG group preserves interactive driver markers in the accessibility tree */}
+        <svg
+          ref={svgRef}
+          style={{ overflow: "visible" }}
+          className="h-full w-full"
+          viewBox={viewBox}
+          preserveAspectRatio="xMidYMid meet"
+          aria-label="F1 circuit and driver positions"
+          role="group"
+        >
+          <title>F1 circuit and driver positions</title>
+          <desc>Focus a driver marker to show the full driver name, position, and team.</desc>
+          <TrackBase pathD={pathD} pitD={pitD} />
+          {entries.map((entry) => (
+            // biome-ignore lint/a11y/useSemanticElements: SVG has no native button; keyboard activation and focus are provided
+            <g
+              key={entry.driverNumber}
+              transform={`translate(${entry.point.x}, ${entry.point.y})`}
+              tabIndex={0}
+              role="button"
+              onClick={() => setFocusedDriver(entry.driverNumber)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setFocusedDriver(entry.driverNumber);
                 }
+              }}
+              aria-label={`Position ${entry.state.racePosition ?? "unknown"}, ${entry.fullName}, ${driverTeams[entry.driverNumber]?.name ?? ""}${locationNote(entry.state.locationStatus) ? `, ${locationNote(entry.state.locationStatus).toLowerCase()}` : ""}`}
+              onFocus={() => setFocusedDriver(entry.driverNumber)}
+              onBlur={() => setFocusedDriver(null)}
+              onMouseEnter={() => setHoveredDriver(entry.driverNumber)}
+              onMouseLeave={() => setHoveredDriver(null)}
+              style={{ outline: "none" }}
+            >
+              <title>{`${entry.fullName}${locationNote(entry.state.locationStatus) ? ` · ${locationNote(entry.state.locationStatus)}` : ""}`}</title>
+              <circle
+                r={entry.selected || entry.driverNumber === focusedDriver ? 9 : 7}
+                fill={entry.state.color}
+                stroke={entry.driverNumber === activeDriver ? "#fff" : "#0c111a"}
+                strokeWidth="2"
+                strokeDasharray={entry.state.locationStatus === "stale" ? "3 2" : undefined}
+              />
+              {visibleLabels.has(entry.driverNumber) && (
+                <g data-track-caption={entry.driverNumber}>
+                  <rect
+                    x="9"
+                    y="-10"
+                    width="49"
+                    height="20"
+                    rx="4"
+                    fill="#101722"
+                    fillOpacity="0.92"
+                    stroke={
+                      entry.selected || entry.driverNumber === activeDriver
+                        ? entry.state.color
+                        : "#344052"
+                    }
+                  />
+                  <text
+                    x="33.5"
+                    y="3.5"
+                    fill="#f8fafc"
+                    fontSize="10"
+                    fontWeight="650"
+                    textAnchor="middle"
+                    fontFamily="ui-sans-serif, system-ui, sans-serif"
+                    pointerEvents="none"
+                  >
+                    {entry.state.racePosition ?? "–"} {entry.name.slice(0, 3)}
+                  </text>
+                </g>
+              )}
+            </g>
+          ))}
+          {active && (
+            <g pointerEvents="none" data-track-detail={active.driverNumber}>
+              <line
+                x1={active.point.x}
+                y1={active.point.y - 9}
+                x2={labelX}
+                y2={labelY + 14}
+                stroke={active.state.color}
+                strokeWidth="1.5"
+              />
+              <rect
+                x={labelX - labelWidth / 2}
+                y={labelY - 14}
+                width={labelWidth}
+                height="28"
+                rx="6"
+                fill="#080d15"
+                stroke={active.state.color}
+                strokeWidth="1.5"
               />
               <text
-                x="33.5"
-                y="3.5"
-                fill="#f8fafc"
-                fontSize="10"
-                fontWeight="650"
+                x={labelX}
+                y={labelY + 4}
+                fill="#fff"
+                fontSize="11"
+                fontWeight="600"
                 textAnchor="middle"
                 fontFamily="ui-sans-serif, system-ui, sans-serif"
-                pointerEvents="none"
               >
-                {entry.state.racePosition ?? "–"} {entry.name.slice(0, 3)}
+                {labelText}
               </text>
             </g>
           )}
-        </g>
-      ))}
-      {active && (
-        <g pointerEvents="none" data-track-detail={active.driverNumber}>
-          <line
-            x1={active.point.x}
-            y1={active.point.y - 9}
-            x2={labelX}
-            y2={labelY + 14}
-            stroke={active.state.color}
-            strokeWidth="1.5"
-          />
-          <rect
-            x={labelX - labelWidth / 2}
-            y={labelY - 14}
-            width={labelWidth}
-            height="28"
-            rx="6"
-            fill="#080d15"
-            stroke={active.state.color}
-            strokeWidth="1.5"
-          />
-          <text
-            x={labelX}
-            y={labelY + 4}
-            fill="#fff"
-            fontSize="11"
-            fontWeight="600"
-            textAnchor="middle"
-            fontFamily="ui-sans-serif, system-ui, sans-serif"
-          >
-            {labelText}
-          </text>
-        </g>
-      )}
-    </svg>
+        </svg>
+      </div>
+    </div>
   );
 };

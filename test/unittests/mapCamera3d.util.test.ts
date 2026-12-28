@@ -1,7 +1,7 @@
 import { expect,test } from "bun:test";
 import {PerspectiveCamera,Spherical,Vector3} from "three/webgpu";
 import type {MapPolygon} from "../../src/modules/replay/types/circuitSurroundings.types";
-import {constrainMapCamera3D,fitTrackOverviewCamera3D} from "../../src/modules/replay/utils/mapCamera3d.util";
+import {cameraLift3D,constrainMapCamera3D,fitTrackOverviewCamera3D} from "../../src/modules/replay/utils/mapCamera3d.util";
 import {mapContainsPoint} from "../../src/modules/replay/utils/circuitMapGeometry.util";
 
 const coverage:MapPolygon=[[[-2.2,-2.2],[2.2,-2.2],[2.2,2.2],[-2.2,2.2],[-2.2,-2.2]]];
@@ -42,4 +42,15 @@ test("default and reset preserve the flat map axes and fit the actual track insi
   expect(fitTrackOverviewCamera3D(camera,target,points,usableWidth/width,usableHeight/height)).toBeCloseTo(distance,8);
   expect(camera.position.distanceTo(initial)).toBeLessThan(1e-10);
  }
+});
+
+
+test("camera lift clears its position and intervening terrain", () => {
+ const position = new Vector3(10, 1, 0), target = new Vector3(0, 0, 0);
+ expect(cameraLift3D(position, target, () => 0, 0.2)).toEqual({ required: 0, eased: 0 });
+ const underCamera = cameraLift3D(position, target, (x) => x > 9.9 ? 1.5 : 0, 0.2);
+ expect(underCamera.required).toBeCloseTo(0.7);
+ const ridge = cameraLift3D(position, target, (x) => x > 4.9 && x < 5.1 ? 1 : 0, 0.2);
+ expect(ridge.required).toBe(0);
+ expect(ridge.eased).toBeGreaterThan(0);
 });

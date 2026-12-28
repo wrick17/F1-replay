@@ -1,32 +1,55 @@
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { gaussianBlur } from "three/addons/tsl/display/GaussianBlurNode.js";
+import { ao } from "three/addons/tsl/display/GTAONode.js";
 import {
+  cross,
+  dot,
   Fn,
+  float,
+  getViewPosition,
   interleavedGradientNoise,
   lights,
+  max,
+  mix,
+  normalize,
   pass,
+  perspectiveDepthToViewZ,
+  reference,
+  renderOutput,
+  rtt,
   screenCoordinate,
   screenUV,
+  select,
+  smoothstep,
   uniform,
+  vec2,
+  vec3,
+  vec4,
 } from "three/tsl";
 import {
+  AgXToneMapping,
   BoxGeometry,
+  Color,
+  FloatType,
+  MathUtils,
   Mesh,
+  NearestFilter,
+  type Node,
   type PerspectiveCamera,
+  RedFormat,
   RenderPipeline,
   Scene,
   type SpotLight,
+  SRGBColorSpace,
   type Vector3,
   VolumeNodeMaterial,
   type WebGPURenderer,
 } from "three/webgpu";
+import { replayDaylight3D } from "./replayAtmosphere3d.util";
 import type { ReplayEnvironment } from "./replayEnvironment.util";
 
 export const replayVolumetricState3D = (environment: ReplayEnvironment) => {
-  const angle = ((environment.localHour - 6) / 24) * Math.PI * 2;
-  const elevation = Math.sin(angle);
-  const daylight = Math.max(0, Math.min(1, (elevation + 0.12) / 0.34));
-  const smoothDaylight = daylight * daylight * (3 - 2 * daylight);
-  const night = 1 - smoothDaylight;
+  const night = 1 - replayDaylight3D(environment.localHour);
   const humidity = Math.max(0, Math.min(1, environment.humidity / 100));
   const atmosphericDensity =
     6 + humidity * 4 + environment.cloudCover * 3 + environment.rainfall * 10;
@@ -37,22 +60,25 @@ export const replayVolumetricState3D = (environment: ReplayEnvironment) => {
   };
 };
 
+/** The image pipeline: scene, contact shading, floodlit air, bloom, tone curve and grade. */
 export const createReplayVolumetricLighting3D = ({
   scene,
   camera,
   renderer,
   span,
+  metersToWorld,
   spotLights,
 }: {
   scene: Scene;
   camera: PerspectiveCamera;
   renderer: WebGPURenderer;
   span: number;
+  metersToWorld: number;
   spotLights: readonly SpotLight[];
 }) => {
+  const isWebGPU = "isWebGPUBackend" in renderer.backend;
   const density = uniform(0);
   const material = new VolumeNodeMaterial();
-  const isWebGPU = "isWebGPUBackend" in renderer.backend && renderer.backend.isWebGPUBackend;
   material.steps = isWebGPU ? 6 : 4;
   material.offsetNode = interleavedGradientNoise(screenCoordinate);
   material.scatteringNode = Fn(() => density);
@@ -67,21 +93,144 @@ export const createReplayVolumetricLighting3D = ({
   const volumeScene = new Scene();
   volumeScene.add(volume);
 
-  const scenePass = pass(scene, camera);
-  material.depthNode = scenePass.getTextureNode("depth").sample(screenUV);
+  const scenePass = pass(scene, camera, { samples: 4 });
+  const sceneColor = scenePass.getTextureNode();
+  const sceneDepth = scenePass.getTextureNode("depth");
+  material.depthNode = sceneDepth.sample(screenUV);
   const volumePass = pass(volumeScene, camera, { depthBuffer: false });
   volumePass.name = "Replay volumetric lighting";
   volumePass.setResolutionScale(0.125);
   const blurredVolume = gaussianBlur(volumePass, uniform(0.6));
-  const pipeline = new RenderPipeline(renderer);
-  pipeline.outputNode = scenePass.add(blurredVolume);
 
-  let active = false;
+  // The scene depth is multisampled; the shading needs one plain sample per pixel.
+  const plainDepth = rtt(vec4(sceneDepth.sample(screenUV).r, 0, 0, 1), null, null, {
+    type: FloatType,
+    format: RedFormat,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+    depthBuffer: false,
+  });
+  plainDepth.setResolutionScale(0.5);
+  const unproject = uniform(camera.projectionMatrixInverse);
+  const surfaceNormal = Fn(([at]: [Node<"vec2">]) => {
+    const texel = vec2(1).div(occlusion.resolution).toVar();
+    const place = (x: number, y: number) => {
+      const spot = at.add(texel.mul(vec2(x, y)));
+      return getViewPosition(spot, plainDepth.sample(spot).r, unproject).toVar();
+    };
+    const center = place(0, 0),
+      left = place(-1, 0),
+      right = place(1, 0),
+      above = place(0, -1),
+      below = place(0, 1);
+    // Take the flatter side, so normals do not bend over silhouettes.
+    const across = select(
+      left.z.sub(center.z).abs().lessThan(right.z.sub(center.z).abs()),
+      center.sub(left),
+      right.sub(center),
+    );
+    const down = select(
+      above.z.sub(center.z).abs().lessThan(below.z.sub(center.z).abs()),
+      center.sub(above),
+      below.sub(center),
+    );
+    return normalize(cross(down, across));
+  });
+  const occlusion = ao(
+    plainDepth,
+    { sample: (at: Node<"vec2">) => ({ rgb: surfaceNormal(at) }) } as unknown as Node,
+    camera,
+  );
+  occlusion.resolutionScale = 0.5;
+  occlusion.samples.value = 9;
+  const occlusionMap = occlusion.getTextureNode();
+  const near = reference("near", "float", camera),
+    far = reference("far", "float", camera);
+  const viewDepth = (depth: Node<"float">) => perspectiveDepthToViewZ(depth, near, far).negate();
+  /** Averages the 5x5 sample pattern, without crossing depth edges. */
+  const contactShade = Fn(() => {
+    const center = viewDepth(sceneDepth.sample(screenUV).r).toVar();
+    const total = float(0).toVar(),
+      weight = float(1e-4).toVar();
+    const texel = vec2(5 / 3).div(occlusion.resolution);
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++) {
+        const at = screenUV.add(texel.mul(vec2(x, y)));
+        const share = viewDepth(plainDepth.sample(at).r)
+          .sub(center)
+          .abs()
+          .div(center.mul(0.03))
+          .oneMinus()
+          .max(1e-3);
+        total.addAssign(occlusionMap.sample(at).r.mul(share));
+        weight.addAssign(share);
+      }
+    // Far off, the shading is mostly noise and would show through the haze at the horizon.
+    const distant = smoothstep(60, 200, center.div(occlusion.radius));
+    return mix(total.div(weight).min(1), 1, distant);
+  });
+  const contrast = uniform(0.42),
+    balance = uniform(new Color()),
+    glare = uniform(0);
+  const glow = bloom(sceneColor, 0.16, 0.5, 1.6);
+  glow.setResolutionScale(0.25);
+
+  const shading = uniform(0.8);
+  let active = false,
+    occluded = isWebGPU;
+  // One finished picture per combination of effects, so that switching never builds a program.
+  const pipelines = new Map<string, RenderPipeline>();
+  const compose = (active: boolean, shaded: boolean) => {
+    const key = `${active}:${shaded}`;
+    const made = pipelines.get(key);
+    if (made) return made;
+    // Lamps mirrored in standing water far outshine the road; compress only what is above white.
+    const peak = max(max(sceneColor.r, sceneColor.g), sceneColor.b);
+    const over = max(peak.sub(0.55), 0);
+    const kept = peak.sub(over).add(over.div(over.mul(glare).add(1)));
+    let color: Node<"vec3"> = sceneColor.rgb.mul(kept.div(max(peak, 1e-4)));
+    if (shaded) color = color.mul(mix(1, contactShade(), shading));
+    if (active) {
+      color = color.add(blurredVolume.rgb);
+      if (isWebGPU) color = color.add(glow.rgb.div(glare.add(1)));
+    }
+    const lens = screenUV.sub(0.5);
+    color = color.mul(balance).mul(dot(lens, lens).mul(0.42).oneMinus());
+    // AgX rolls highlights off like broadcast cameras do, but leaves the picture flat.
+    const mapped = renderOutput(vec4(color, 1), AgXToneMapping, SRGBColorSpace).rgb;
+    const curve = mapped.mul(mapped).mul(float(3).sub(mapped.mul(2)));
+    const shaped = mix(mapped, curve, contrast);
+    const grey = dot(shaped, vec3(0.2126, 0.7152, 0.0722));
+    const graded = mix(vec3(grey), shaped, 1.2);
+    const dither = interleavedGradientNoise(screenCoordinate).sub(0.5).div(255);
+    const pipeline = new RenderPipeline(renderer, vec4(graded.add(dither).clamp(), 1));
+    pipeline.outputColorTransform = false;
+    pipelines.set(key, pipeline);
+    return pipeline;
+  };
+  let pipeline = compose(false, false);
+
   return {
+    /** Contact shading is the first effect a slow device loses. */
+    setOcclusion: (enabled: boolean) => {
+      occluded = enabled && isWebGPU;
+    },
     update: (environment: ReplayEnvironment, focus: Vector3) => {
       const state = replayVolumetricState3D(environment);
       active = state.active;
-      density.value = state.density;
+      // Race cameras balance to the floodlights and lift the shadows at night.
+      const night = 1 - replayDaylight3D(environment.localHour);
+      contrast.value = 0.42 - night * 0.14;
+      glare.value = night * environment.rainfall * 4.5;
+      balance.value.setRGB(1 - night * 0.06, 1, 1 + night * 0.16);
+      // Masts differ in height and power between circuits; keep the visible glow equal.
+      const power = Math.max(...spotLights.map((light) => light.intensity), 1e-9);
+      density.value = (state.density * 0.0012) / Math.max(power, 0.0012);
+      const reach = camera.position.distanceTo(focus);
+      // From far above at night the contact shading is too faint to see, so save its cost.
+      shading.value = 0.8 * (1 - night * MathUtils.smoothstep(reach, span * 0.45, span * 0.8));
+      occlusion.radius.value = Math.max(1.1 * metersToWorld, Math.min(reach * 0.035, span * 0.03));
+      occlusion.thickness.value = occlusion.radius.value;
 
       const contributing = spotLights.filter((light) => light.intensity > 0);
       let minX = focus.x,
@@ -108,13 +257,24 @@ export const createReplayVolumetricLighting3D = ({
       volume.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
       volume.scale.set(maxX - minX, Math.max(0.09, maxY - minY), maxZ - minZ);
       volume.visible = active;
+      pipeline = compose(active, occluded && shading.value > 0);
     },
-    render: () => {
-      if (active) pipeline.render();
-      else renderer.render(scene, camera);
+    render: () => pipeline.render(),
+    /** Calls `draw` for every combination of effects that a session can reach. */
+    warm: (draw: () => void) => {
+      const current = pipeline;
+      for (const lit of [false, true])
+        for (const shaded of isWebGPU ? [false, true] : [false]) {
+          pipeline = compose(lit, shaded);
+          if (pipeline !== current) draw();
+        }
+      pipeline = current;
     },
     dispose: () => {
-      pipeline.dispose();
+      for (const made of pipelines.values()) made.dispose();
+      glow.dispose();
+      occlusion.dispose();
+      plainDepth.renderTarget?.dispose();
       blurredVolume.dispose();
       volumePass.dispose();
       scenePass.dispose();

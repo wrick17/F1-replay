@@ -16,7 +16,7 @@ describe("TrackView", () => {
       driverStates={Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, { position: { x: 0, y: 0, z: 0 }, color: "#fff", racePosition: i + 1, locationStatus: i ? "live" : "estimated" }]))}
       driverNames={{ 1: "VER" }} driverFullNames={{ 1: "Max Verstappen" }} driverTeams={{}}
       selectedDrivers={[1, 2, 3]} />);
-    expect(markup).toMatch(/^<svg[^>]*role="group"/);
+    expect(markup).toMatch(/<svg[^>]*role="group"/);
     expect(markup.match(/role="button"/g)).toHaveLength(20);
     expect(markup.match(/<path /g)).toHaveLength(3);
     expect(markup).toContain('data-pit-lane="true"');

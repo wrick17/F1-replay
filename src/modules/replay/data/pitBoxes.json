@@ -1,0 +1,1480 @@
+{
+  "2023:10": {
+    "start": 325.6,
+    "spacing": 17.57,
+    "stops": {
+      "Haas F1 Team": 341.95,
+      "AlphaTauri": 364.2,
+      "Alfa Romeo": 377.05,
+      "McLaren": 394.92,
+      "Alpine": 413.17,
+      "Mercedes": 430.99,
+      "Ferrari": 447.8,
+      "Red Bull Racing": 466.48,
+      "Aston Martin": 484.34
+    }
+  },
+  "2023:14": {
+    "start": 185.63,
+    "spacing": 24.27,
+    "stops": {
+      "Williams": 182.35,
+      "Ferrari": 212.06,
+      "Mercedes": 235.14,
+      "Alpine": 260.03,
+      "McLaren": 282.84,
+      "Aston Martin": 329.66,
+      "Haas F1 Team": 355.74,
+      "AlphaTauri": 379.69
+    }
+  },
+  "2023:144": {
+    "start": 200.66,
+    "spacing": 23.09,
+    "stops": {
+      "Red Bull Racing": 200.33,
+      "Ferrari": 223.51,
+      "Mercedes": 248.03,
+      "Alpine": 269.99,
+      "McLaren": 292.5,
+      "Alfa Romeo": 316.22,
+      "Aston Martin": 339.54,
+      "Haas F1 Team": 361.69,
+      "AlphaTauri": 383.98,
+      "Williams": 409.91
+    }
+  },
+  "2023:149": {
+    "start": 285.92,
+    "spacing": 21.97,
+    "stops": {
+      "Red Bull Racing": 288.54,
+      "Ferrari": 306.2,
+      "Mercedes": 329.91,
+      "Alpine": 350.9,
+      "McLaren": 373.34,
+      "Alfa Romeo": 395.5,
+      "Aston Martin": 417.31,
+      "Haas F1 Team": 439.14,
+      "AlphaTauri": 462.64,
+      "Williams": 484.38
+    }
+  },
+  "2023:15": {
+    "start": 361.85,
+    "spacing": 25.08,
+    "stops": {
+      "Red Bull Racing": 362.87,
+      "Ferrari": 387.09,
+      "Mercedes": 411.58,
+      "Alpine": 436.34,
+      "McLaren": 461.86,
+      "Alfa Romeo": 486.87,
+      "Aston Martin": 512.18,
+      "Haas F1 Team": 537.22,
+      "AlphaTauri": 563.69,
+      "Williams": 587.48
+    }
+  },
+  "2023:150": {
+    "start": 177.72,
+    "spacing": 25.99,
+    "stops": {
+      "Red Bull Racing": 177.93,
+      "Ferrari": 203.55,
+      "Mercedes": 229.71,
+      "Alpine": 255.54,
+      "McLaren": 281.31,
+      "Alfa Romeo": 308.01,
+      "Aston Martin": 333.77,
+      "Haas F1 Team": 359.23,
+      "AlphaTauri": 386.18,
+      "Williams": 411.28
+    }
+  },
+  "2023:151": {
+    "start": 274.27,
+    "spacing": 22.13,
+    "stops": {
+      "Red Bull Racing": 274.73,
+      "Ferrari": 296.45,
+      "Mercedes": 319.07,
+      "Alpine": 340.44,
+      "McLaren": 361.4,
+      "Alfa Romeo": 385.06,
+      "Aston Martin": 406.52,
+      "Haas F1 Team": 429.68,
+      "AlphaTauri": 451.29,
+      "Williams": 473.87
+    }
+  },
+  "2023:152": {
+    "start": 194.85,
+    "spacing": 21.58,
+    "stops": {
+      "Red Bull Racing": 193.12,
+      "Ferrari": 214.26,
+      "Mercedes": 239.65,
+      "Alpine": 260.63,
+      "McLaren": 283.37,
+      "Alfa Romeo": 303.99,
+      "Aston Martin": 324.85,
+      "Haas F1 Team": 345.53,
+      "AlphaTauri": 366.72,
+      "Williams": 387.74
+    }
+  },
+  "2023:19": {
+    "start": 181.02,
+    "spacing": 21.06,
+    "stops": {
+      "Red Bull Racing": 180.68,
+      "Ferrari": 202.35,
+      "Mercedes": 223.28,
+      "Alpine": 244.45,
+      "McLaren": 265.16,
+      "Alfa Romeo": 286.65,
+      "Aston Martin": 306.56,
+      "Haas F1 Team": 328.88,
+      "AlphaTauri": 349.08,
+      "Williams": 370.99
+    }
+  },
+  "2023:2": {
+    "start": 439.3,
+    "spacing": 29.11,
+    "stops": {
+      "Haas F1 Team": 438.79,
+      "Williams": 467.45,
+      "AlphaTauri": 495.81,
+      "Alpine": 534.1,
+      "Red Bull Racing": 552.54,
+      "Mercedes": 580.84,
+      "Ferrari": 616.64,
+      "McLaren": 644.58,
+      "Alfa Romeo": 672.61,
+      "Aston Martin": 699.59
+    }
+  },
+  "2023:22": {
+    "start": 98.45,
+    "spacing": 16.98,
+    "stops": {
+      "Red Bull Racing": 98.6,
+      "Ferrari": 114.48,
+      "Mercedes": 133.5,
+      "Alpine": 148.4,
+      "McLaren": 168.39,
+      "Alfa Romeo": 182.48,
+      "Aston Martin": 199.53,
+      "Haas F1 Team": 217.66,
+      "AlphaTauri": 234.21,
+      "Williams": 251.45
+    }
+  },
+  "2023:23": {
+    "start": 212.35,
+    "spacing": 22.26,
+    "stops": {
+      "Williams": 213.18,
+      "AlphaTauri": 235.52,
+      "Haas F1 Team": 255.91,
+      "Aston Martin": 279.06,
+      "Alfa Romeo": 299.63,
+      "McLaren": 323.75,
+      "Alpine": 346.13,
+      "Mercedes": 368.08,
+      "Ferrari": 390,
+      "Red Bull Racing": 413.68
+    }
+  },
+  "2023:39": {
+    "start": 154.91,
+    "spacing": 21.02,
+    "stops": {
+      "Red Bull Racing": 155.39,
+      "Ferrari": 176.88,
+      "Mercedes": 199.04,
+      "Alpine": 213.66,
+      "McLaren": 239.04,
+      "Alfa Romeo": 260.19,
+      "Aston Martin": 280.27,
+      "Haas F1 Team": 301.88,
+      "AlphaTauri": 324.24,
+      "Williams": 344.5
+    }
+  },
+  "2023:4": {
+    "start": 347.93,
+    "spacing": 23.96,
+    "stops": {
+      "Red Bull Racing": 347.44,
+      "Ferrari": 372.49,
+      "Mercedes": 395.79,
+      "Alpine": 420.91,
+      "McLaren": 442.86,
+      "Alfa Romeo": 467.61,
+      "Aston Martin": 491.66,
+      "Haas F1 Team": 515.24,
+      "AlphaTauri": 539.29,
+      "Williams": 564.31
+    }
+  },
+  "2023:46": {
+    "start": 155.54,
+    "spacing": 26.03,
+    "stops": {
+      "Williams": 156.99,
+      "AlphaTauri": 181.36,
+      "Haas F1 Team": 207.4,
+      "Aston Martin": 232.43,
+      "Alfa Romeo": 260.27,
+      "McLaren": 285.08,
+      "Alpine": 311.07,
+      "Mercedes": 336.83,
+      "Ferrari": 363.99,
+      "Red Bull Racing": 391.27
+    }
+  },
+  "2023:55": {
+    "start": 80.51,
+    "spacing": 14.01,
+    "stops": {
+      "Red Bull Racing": 81.67,
+      "Ferrari": 94.49,
+      "Mercedes": 108.71,
+      "Alpine": 121.94,
+      "McLaren": 136.02,
+      "Alfa Romeo": 150.05,
+      "Aston Martin": 163.8,
+      "Haas F1 Team": 178.17,
+      "AlphaTauri": 192.8,
+      "Williams": 207.95
+    }
+  },
+  "2023:61": {
+    "start": 174.43,
+    "spacing": 24.54,
+    "stops": {
+      "Red Bull Racing": 174.55,
+      "Ferrari": 198.08,
+      "Mercedes": 224.64,
+      "Alpine": 248.97,
+      "McLaren": 271.55,
+      "Alfa Romeo": 296.68,
+      "Aston Martin": 320.76,
+      "Haas F1 Team": 346.54,
+      "AlphaTauri": 372.18,
+      "Williams": 394.57
+    }
+  },
+  "2023:63": {
+    "start": 139.87,
+    "spacing": 28.77,
+    "stops": {
+      "Red Bull Racing": 140.96,
+      "Mercedes": 173.49,
+      "Alpine": 193.56,
+      "McLaren": 223.94,
+      "Alfa Romeo": 253.61,
+      "Aston Martin": 282.92,
+      "Haas F1 Team": 311.41,
+      "AlphaTauri": 342.7,
+      "Williams": 371.94
+    }
+  },
+  "2023:65": {
+    "start": 224.18,
+    "spacing": 22.96,
+    "stops": {
+      "Red Bull Racing": 225.11,
+      "Ferrari": 246.39,
+      "Mercedes": 270.03,
+      "Alpine": 292.55,
+      "Alfa Romeo": 339.19,
+      "Aston Martin": 361.77,
+      "Haas F1 Team": 385.18,
+      "AlphaTauri": 407.88
+    }
+  },
+  "2023:7": {
+    "start": 208.57,
+    "spacing": 25.76,
+    "stops": {
+      "Red Bull Racing": 209.12,
+      "Ferrari": 235.67,
+      "Mercedes": 261.47,
+      "Alpine": 284.29,
+      "McLaren": 309.76,
+      "Alfa Romeo": 336.37,
+      "Aston Martin": 362.2,
+      "Haas F1 Team": 388.36,
+      "AlphaTauri": 415.4,
+      "Williams": 442.15
+    }
+  },
+  "2023:70": {
+    "start": 244.68,
+    "spacing": 24.1,
+    "stops": {
+      "Red Bull Racing": 244.88,
+      "Ferrari": 268.23,
+      "Mercedes": 292.81,
+      "Alpine": 316.95,
+      "McLaren": 341.7,
+      "Alfa Romeo": 365.47,
+      "Aston Martin": 388.95,
+      "Haas F1 Team": 412.97,
+      "AlphaTauri": 438.06,
+      "Williams": 461.16
+    }
+  },
+  "2023:9": {
+    "start": 252.47,
+    "spacing": 24.92,
+    "stops": {
+      "Red Bull Racing": 252.66,
+      "Ferrari": 277.26,
+      "Mercedes": 302.27,
+      "Alpine": 326.37,
+      "McLaren": 352.05,
+      "Alfa Romeo": 377.89,
+      "Aston Martin": 402.86,
+      "Haas F1 Team": 426.69,
+      "AlphaTauri": 451.22,
+      "Williams": 476.69
+    }
+  },
+  "2024:10": {
+    "start": 313.1,
+    "spacing": 17.52,
+    "stops": {
+      "Haas F1 Team": 312.36,
+      "Kick Sauber": 330.86,
+      "RB": 349.19,
+      "Williams": 365.9,
+      "Alpine": 383.3,
+      "Aston Martin": 399.9,
+      "McLaren": 417.82,
+      "Ferrari": 435.62,
+      "Mercedes": 453.07,
+      "Red Bull Racing": 471.28
+    }
+  },
+  "2024:14": {
+    "start": 366.36,
+    "spacing": 24.14,
+    "stops": {
+      "Red Bull Racing": 366.61,
+      "Mercedes": 391.91,
+      "Ferrari": 435.01,
+      "Aston Martin": 462.89,
+      "Williams": 512.45,
+      "RB": 537.15,
+      "Kick Sauber": 561.01,
+      "Haas F1 Team": 581.02
+    }
+  },
+  "2024:144": {
+    "start": 219.4,
+    "spacing": 22.48,
+    "stops": {
+      "Red Bull Racing": 221.93,
+      "Mercedes": 246.18,
+      "Ferrari": 259.42,
+      "McLaren": 284.66,
+      "Aston Martin": 306.83,
+      "Alpine": 332.74,
+      "Williams": 354.34,
+      "RB": 376.46,
+      "Kick Sauber": 398.9,
+      "Haas F1 Team": 424.16
+    }
+  },
+  "2024:149": {
+    "start": 99.13,
+    "spacing": 22.27,
+    "stops": {
+      "Red Bull Racing": 95.85,
+      "Mercedes": 122.98,
+      "Ferrari": 145.51,
+      "McLaren": 166.04,
+      "Aston Martin": 189.01,
+      "Alpine": 209.73,
+      "Williams": 233.84,
+      "RB": 255.04,
+      "Kick Sauber": 276.84,
+      "Haas F1 Team": 298.79
+    }
+  },
+  "2024:15": {
+    "start": 356.5,
+    "spacing": 25.12,
+    "stops": {
+      "Red Bull Racing": 356.68,
+      "Mercedes": 381.19,
+      "Ferrari": 406.83,
+      "McLaren": 431.91,
+      "Aston Martin": 457.26,
+      "Alpine": 481.39,
+      "Williams": 507.27,
+      "RB": 533.36,
+      "Kick Sauber": 557.16,
+      "Haas F1 Team": 582.2
+    }
+  },
+  "2024:150": {
+    "start": 249.91,
+    "spacing": 25.81,
+    "stops": {
+      "Red Bull Racing": 250.94,
+      "Mercedes": 275.11,
+      "Ferrari": 301.58,
+      "McLaren": 325.97,
+      "Aston Martin": 352.95,
+      "Alpine": 379.53,
+      "Williams": 405.77,
+      "RB": 429.97,
+      "Kick Sauber": 456.61,
+      "Haas F1 Team": 482.04
+    }
+  },
+  "2024:151": {
+    "start": 284.14,
+    "spacing": 22.19,
+    "stops": {
+      "Red Bull Racing": 284.11,
+      "Mercedes": 306.4,
+      "Ferrari": 328.54,
+      "McLaren": 351.08,
+      "Aston Martin": 371.74,
+      "Alpine": 396.09,
+      "Williams": 416.78,
+      "RB": 439.89,
+      "Kick Sauber": 461.43,
+      "Haas F1 Team": 483.88
+    }
+  },
+  "2024:152": {
+    "start": 214.1,
+    "spacing": 21.73,
+    "stops": {
+      "Red Bull Racing": 212.72,
+      "Mercedes": 233.56,
+      "Ferrari": 259.87,
+      "McLaren": 279.47,
+      "Aston Martin": 302.63,
+      "Alpine": 324.18,
+      "Williams": 344.58,
+      "RB": 366.16,
+      "Kick Sauber": 387.39,
+      "Haas F1 Team": 408.34
+    }
+  },
+  "2024:19": {
+    "start": 399.49,
+    "spacing": 21.02,
+    "stops": {
+      "Red Bull Racing": 399.12,
+      "Mercedes": 421.19,
+      "Ferrari": 441.96,
+      "McLaren": 462.47,
+      "Aston Martin": 483.09,
+      "Alpine": 503.89,
+      "Williams": 525.55,
+      "RB": 546.97,
+      "Kick Sauber": 567.33,
+      "Haas F1 Team": 589.08
+    }
+  },
+  "2024:2": {
+    "start": 422.94,
+    "spacing": 29.39,
+    "stops": {
+      "Williams": 424.78,
+      "Haas F1 Team": 453.24,
+      "Kick Sauber": 481.95,
+      "Alpine": 509.24,
+      "Red Bull Racing": 539.24,
+      "Mercedes": 563.54,
+      "Ferrari": 602.36,
+      "McLaren": 631.92,
+      "RB": 659.87,
+      "Aston Martin": 685.82
+    }
+  },
+  "2024:23": {
+    "start": 213.6,
+    "spacing": 22.2,
+    "stops": {
+      "Haas F1 Team": 212.77,
+      "Kick Sauber": 236.73,
+      "RB": 257.95,
+      "Williams": 280.06,
+      "Alpine": 302.82,
+      "Aston Martin": 324.8,
+      "McLaren": 346.29,
+      "Ferrari": 368.63,
+      "Mercedes": 392.29,
+      "Red Bull Racing": 412.81
+    }
+  },
+  "2024:39": {
+    "start": 138.51,
+    "spacing": 21.2,
+    "stops": {
+      "Red Bull Racing": 139.35,
+      "Mercedes": 158.72,
+      "Ferrari": 181.86,
+      "McLaren": 201.14,
+      "Aston Martin": 222.85,
+      "Alpine": 243.99,
+      "Williams": 263.96,
+      "RB": 291.79,
+      "Kick Sauber": 307.2,
+      "Haas F1 Team": 328.13
+    }
+  },
+  "2024:4": {
+    "start": 349.57,
+    "spacing": 23.79,
+    "stops": {
+      "Red Bull Racing": 349.32,
+      "Mercedes": 373.17,
+      "Ferrari": 397.16,
+      "McLaren": 420.92,
+      "Aston Martin": 445.37,
+      "Alpine": 468.06,
+      "Williams": 493.09,
+      "RB": 517.81,
+      "Kick Sauber": 536.37,
+      "Haas F1 Team": 564.9
+    }
+  },
+  "2024:46": {
+    "start": 143.37,
+    "spacing": 26.12,
+    "stops": {
+      "Haas F1 Team": 142.73,
+      "Kick Sauber": 171.11,
+      "RB": 196.45,
+      "Williams": 220.64,
+      "Alpine": 247.73,
+      "Aston Martin": 273.75,
+      "McLaren": 299.21,
+      "Ferrari": 325.33,
+      "Mercedes": 351.59,
+      "Red Bull Racing": 380.53
+    }
+  },
+  "2024:49": {
+    "start": 416.41,
+    "spacing": 25.07,
+    "stops": {
+      "Red Bull Racing": 415.62,
+      "Mercedes": 441.53,
+      "Ferrari": 467.41,
+      "McLaren": 492.86,
+      "Aston Martin": 515.65,
+      "Alpine": 541.3,
+      "Williams": 566.89,
+      "RB": 591.59,
+      "Kick Sauber": 617.35,
+      "Haas F1 Team": 641.91
+    }
+  },
+  "2024:55": {
+    "start": 198.27,
+    "spacing": 18.07,
+    "stops": {
+      "Red Bull Racing": 217.42,
+      "Mercedes": 234.31,
+      "Ferrari": 252.06,
+      "McLaren": 270.37,
+      "Aston Martin": 287.04,
+      "Alpine": 306.84,
+      "Williams": 325.15,
+      "RB": 343.56,
+      "Kick Sauber": 360.91
+    }
+  },
+  "2024:6": {
+    "start": 253.16,
+    "spacing": 22.99,
+    "stops": {
+      "Red Bull Racing": 253.72,
+      "Mercedes": 275.97,
+      "Ferrari": 299.33,
+      "McLaren": 322.42,
+      "Aston Martin": 344.45,
+      "Alpine": 367.25,
+      "Williams": 390.48,
+      "RB": 414.69,
+      "Kick Sauber": 437.4,
+      "Haas F1 Team": 460.28
+    }
+  },
+  "2024:61": {
+    "start": 184.92,
+    "spacing": 24.6,
+    "stops": {
+      "Red Bull Racing": 184.46,
+      "Mercedes": 209.79,
+      "Ferrari": 234.29,
+      "McLaren": 258.04,
+      "Aston Martin": 283.12,
+      "Alpine": 307.7,
+      "Williams": 333.6,
+      "RB": 359.28,
+      "Kick Sauber": 380.84,
+      "Haas F1 Team": 405.04
+    }
+  },
+  "2024:63": {
+    "start": 140.97,
+    "spacing": 30.1,
+    "stops": {
+      "Red Bull Racing": 140.58,
+      "Mercedes": 171.35,
+      "Ferrari": 200.51,
+      "McLaren": 231,
+      "Aston Martin": 262.78,
+      "Alpine": 291.48,
+      "Williams": 321.56,
+      "RB": 351.68,
+      "Kick Sauber": 382.26,
+      "Haas F1 Team": 411.04
+    }
+  },
+  "2024:65": {
+    "start": 221.33,
+    "spacing": 25.19,
+    "stops": {
+      "Red Bull Racing": 221.96,
+      "Mercedes": 246.35,
+      "Ferrari": 271.44,
+      "McLaren": 296.46,
+      "Aston Martin": 346.69,
+      "Williams": 372.47,
+      "RB": 398.62,
+      "Kick Sauber": 422.84,
+      "Haas F1 Team": 447.69
+    }
+  },
+  "2024:7": {
+    "start": 230.7,
+    "spacing": 26.16,
+    "stops": {
+      "Red Bull Racing": 231.53,
+      "Mercedes": 257.05,
+      "Ferrari": 283.03,
+      "McLaren": 308.71,
+      "Aston Martin": 334.58,
+      "Alpine": 360.52,
+      "Williams": 387.33,
+      "RB": 414.03,
+      "Kick Sauber": 442.5,
+      "Haas F1 Team": 465.1
+    }
+  },
+  "2024:70": {
+    "start": 245.65,
+    "spacing": 22.22,
+    "stops": {
+      "Red Bull Racing": 244.83,
+      "Mercedes": 268.94,
+      "Ferrari": 290.36,
+      "McLaren": 312.06,
+      "Aston Martin": 333.9,
+      "Alpine": 356.72,
+      "Williams": 379.27,
+      "RB": 401.1,
+      "Kick Sauber": 423.9,
+      "Haas F1 Team": 445.17
+    }
+  },
+  "2024:9": {
+    "start": 240.57,
+    "spacing": 24.73,
+    "stops": {
+      "Red Bull Racing": 239.31,
+      "Mercedes": 266.58,
+      "Ferrari": 289.89,
+      "McLaren": 315.32,
+      "Aston Martin": 339.85,
+      "Alpine": 363.9,
+      "Williams": 390.35,
+      "RB": 409.86,
+      "Kick Sauber": 439.69,
+      "Haas F1 Team": 463.63
+    }
+  },
+  "2025:10": {
+    "start": 308.83,
+    "spacing": 17.47,
+    "stops": {
+      "Kick Sauber": 308.38,
+      "Williams": 327.33,
+      "Racing Bulls": 344.16,
+      "Haas F1 Team": 360.98,
+      "Alpine": 378.64,
+      "Aston Martin": 395.02,
+      "Mercedes": 413.16,
+      "Red Bull Racing": 431.84,
+      "Ferrari": 448.45,
+      "McLaren": 466.53
+    }
+  },
+  "2025:14": {
+    "start": 378.84,
+    "spacing": 24.32,
+    "stops": {
+      "McLaren": 377.96,
+      "Ferrari": 402.57,
+      "Red Bull Racing": 428.71,
+      "Mercedes": 452.89,
+      "Aston Martin": 475.71,
+      "Alpine": 500.7,
+      "Haas F1 Team": 524.43,
+      "Racing Bulls": 549.04,
+      "Williams": 572.97,
+      "Kick Sauber": 597.8
+    }
+  },
+  "2025:144": {
+    "start": 208.45,
+    "spacing": 22.99,
+    "stops": {
+      "McLaren": 209.09,
+      "Ferrari": 231.78,
+      "Red Bull Racing": 254.27,
+      "Mercedes": 277.49,
+      "Aston Martin": 299.42,
+      "Alpine": 323.46,
+      "Haas F1 Team": 345.44,
+      "Racing Bulls": 369.33,
+      "Williams": 392.02,
+      "Kick Sauber": 416.71
+    }
+  },
+  "2025:149": {
+    "start": 296.33,
+    "spacing": 22.22,
+    "stops": {
+      "McLaren": 292.02,
+      "Ferrari": 319.85,
+      "Red Bull Racing": 342,
+      "Mercedes": 364.56,
+      "Aston Martin": 386.58,
+      "Alpine": 408.18,
+      "Haas F1 Team": 430.66,
+      "Racing Bulls": 452.62,
+      "Williams": 469.72,
+      "Kick Sauber": 496.86
+    }
+  },
+  "2025:15": {
+    "start": 347.36,
+    "spacing": 25.04,
+    "stops": {
+      "McLaren": 346.52,
+      "Ferrari": 372.67,
+      "Red Bull Racing": 398.57,
+      "Mercedes": 422.28,
+      "Aston Martin": 447.12,
+      "Alpine": 472.22,
+      "Haas F1 Team": 497.6,
+      "Racing Bulls": 524.01,
+      "Williams": 547.35,
+      "Kick Sauber": 572.2
+    }
+  },
+  "2025:150": {
+    "start": 238.31,
+    "spacing": 26.09,
+    "stops": {
+      "McLaren": 237.91,
+      "Ferrari": 264.1,
+      "Red Bull Racing": 291.69,
+      "Mercedes": 317.14,
+      "Aston Martin": 342.42,
+      "Alpine": 368.2,
+      "Haas F1 Team": 393.94,
+      "Racing Bulls": 421,
+      "Williams": 447.17,
+      "Kick Sauber": 473.51
+    }
+  },
+  "2025:151": {
+    "start": 286.99,
+    "spacing": 22.45,
+    "stops": {
+      "McLaren": 288.22,
+      "Ferrari": 306.34,
+      "Red Bull Racing": 333.25,
+      "Mercedes": 355.26,
+      "Aston Martin": 376.46,
+      "Alpine": 399.45,
+      "Haas F1 Team": 421.44,
+      "Racing Bulls": 444.59,
+      "Williams": 466.07,
+      "Kick Sauber": 489.14
+    }
+  },
+  "2025:152": {
+    "start": 209.8,
+    "spacing": 21.5,
+    "stops": {
+      "McLaren": 206.91,
+      "Ferrari": 233.23,
+      "Red Bull Racing": 252.79,
+      "Mercedes": 275.2,
+      "Aston Martin": 296.21,
+      "Alpine": 318.24,
+      "Haas F1 Team": 338.59,
+      "Racing Bulls": 360.52,
+      "Williams": 380.82,
+      "Kick Sauber": 402.79
+    }
+  },
+  "2025:19": {
+    "start": 401.82,
+    "spacing": 20.93,
+    "stops": {
+      "McLaren": 401.14,
+      "Ferrari": 422.91,
+      "Red Bull Racing": 444.2,
+      "Mercedes": 466.55,
+      "Aston Martin": 484.29,
+      "Alpine": 505.42,
+      "Haas F1 Team": 526.74,
+      "Racing Bulls": 549.14,
+      "Williams": 569.63,
+      "Kick Sauber": 589.99
+    }
+  },
+  "2025:2": {
+    "start": 451.18,
+    "spacing": 28.16,
+    "stops": {
+      "McLaren": 450.92,
+      "Ferrari": 479.63,
+      "Red Bull Racing": 508.55,
+      "Mercedes": 535.58,
+      "Aston Martin": 563.46,
+      "Alpine": 591.11,
+      "Haas F1 Team": 618.8,
+      "Racing Bulls": 648.47,
+      "Williams": 678.05,
+      "Kick Sauber": 704.24
+    }
+  },
+  "2025:22": {
+    "start": 98.77,
+    "spacing": 16.79,
+    "stops": {
+      "McLaren": 98.44,
+      "Ferrari": 114.69,
+      "Red Bull Racing": 133.85,
+      "Mercedes": 148.33,
+      "Aston Martin": 166.39,
+      "Alpine": 182.6,
+      "Haas F1 Team": 200.04,
+      "Racing Bulls": 215.72,
+      "Williams": 234.54,
+      "Kick Sauber": 248.43
+    }
+  },
+  "2025:23": {
+    "start": 212.06,
+    "spacing": 22.28,
+    "stops": {
+      "Kick Sauber": 212.05,
+      "Williams": 234.91,
+      "Racing Bulls": 256.32,
+      "Haas F1 Team": 278.85,
+      "Alpine": 301.16,
+      "Aston Martin": 322.25,
+      "Mercedes": 346.1,
+      "Red Bull Racing": 368.35,
+      "Ferrari": 391.15,
+      "McLaren": 411.94
+    }
+  },
+  "2025:39": {
+    "start": 153.28,
+    "spacing": 20.71,
+    "stops": {
+      "McLaren": 152.32,
+      "Ferrari": 173.8,
+      "Red Bull Racing": 195.08,
+      "Mercedes": 215.4,
+      "Aston Martin": 236.68,
+      "Alpine": 257.86,
+      "Haas F1 Team": 278.41,
+      "Racing Bulls": 299.64,
+      "Williams": 313.97,
+      "Kick Sauber": 341.5
+    }
+  },
+  "2025:4": {
+    "start": 369.2,
+    "spacing": 25.06,
+    "stops": {
+      "McLaren": 369.03,
+      "Ferrari": 394.36,
+      "Red Bull Racing": 420.33,
+      "Mercedes": 443.76,
+      "Aston Martin": 469.43,
+      "Alpine": 493.84,
+      "Haas F1 Team": 519.22,
+      "Racing Bulls": 545.13,
+      "Williams": 569.27,
+      "Kick Sauber": 595.17
+    }
+  },
+  "2025:46": {
+    "start": 291.14,
+    "spacing": 25.92,
+    "stops": {
+      "Kick Sauber": 292.36,
+      "Williams": 316.65,
+      "Racing Bulls": 342.32,
+      "Haas F1 Team": 368.6,
+      "Alpine": 393.85,
+      "Aston Martin": 421.1,
+      "Mercedes": 447,
+      "Red Bull Racing": 472.96,
+      "Ferrari": 498.61,
+      "McLaren": 524.29
+    }
+  },
+  "2025:49": {
+    "start": 421.86,
+    "spacing": 24.98,
+    "stops": {
+      "McLaren": 420.26,
+      "Ferrari": 445.78,
+      "Red Bull Racing": 472.52,
+      "Mercedes": 496.54,
+      "Aston Martin": 527.13,
+      "Alpine": 545.36,
+      "Haas F1 Team": 571.97,
+      "Racing Bulls": 596.09,
+      "Williams": 621.19,
+      "Kick Sauber": 646.02
+    }
+  },
+  "2025:55": {
+    "start": 218.49,
+    "spacing": 18.09,
+    "stops": {
+      "McLaren": 216.52,
+      "Ferrari": 236.9,
+      "Red Bull Racing": 255.63,
+      "Mercedes": 273.34,
+      "Aston Martin": 291.24,
+      "Alpine": 308.91,
+      "Haas F1 Team": 327.71,
+      "Racing Bulls": 345.4,
+      "Williams": 364.07,
+      "Kick Sauber": 379.38
+    }
+  },
+  "2025:6": {
+    "start": 259.98,
+    "spacing": 22.94,
+    "stops": {
+      "McLaren": 259.22,
+      "Ferrari": 283.76,
+      "Red Bull Racing": 306.8,
+      "Mercedes": 328.37,
+      "Aston Martin": 350.83,
+      "Alpine": 374.59,
+      "Haas F1 Team": 397.4,
+      "Racing Bulls": 421.26,
+      "Williams": 443.11,
+      "Kick Sauber": 466.51
+    }
+  },
+  "2025:61": {
+    "start": 244.27,
+    "spacing": 24.85,
+    "stops": {
+      "McLaren": 244.2,
+      "Ferrari": 269.59,
+      "Red Bull Racing": 294.54,
+      "Mercedes": 318.83,
+      "Aston Martin": 342.94,
+      "Alpine": 367.32,
+      "Haas F1 Team": 393.16,
+      "Racing Bulls": 419.47,
+      "Williams": 442.28,
+      "Kick Sauber": 468.53
+    }
+  },
+  "2025:63": {
+    "start": 265.72,
+    "spacing": 29.88,
+    "stops": {
+      "McLaren": 264.14,
+      "Ferrari": 295.38,
+      "Red Bull Racing": 326.65,
+      "Mercedes": 355.01,
+      "Aston Martin": 386.65,
+      "Alpine": 416.26,
+      "Haas F1 Team": 445.33,
+      "Racing Bulls": 476.04,
+      "Williams": 500.1,
+      "Kick Sauber": 536.39
+    }
+  },
+  "2025:65": {
+    "start": 231.05,
+    "spacing": 25.14,
+    "stops": {
+      "McLaren": 228.96,
+      "Ferrari": 256.6,
+      "Red Bull Racing": 283.19,
+      "Mercedes": 306.47,
+      "Aston Martin": 331.55,
+      "Alpine": 357.05,
+      "Haas F1 Team": 382.6,
+      "Racing Bulls": 408.21,
+      "Williams": 429.6,
+      "Kick Sauber": 457.68
+    }
+  },
+  "2025:7": {
+    "start": 235.24,
+    "spacing": 25.9,
+    "stops": {
+      "McLaren": 236.8,
+      "Ferrari": 260.94,
+      "Red Bull Racing": 287.21,
+      "Mercedes": 309.97,
+      "Aston Martin": 338.56,
+      "Alpine": 365.31,
+      "Haas F1 Team": 391.33,
+      "Racing Bulls": 418.4,
+      "Williams": 440.04,
+      "Kick Sauber": 469.36
+    }
+  },
+  "2025:70": {
+    "start": 262.39,
+    "spacing": 22.42,
+    "stops": {
+      "McLaren": 261.98,
+      "Ferrari": 285.36,
+      "Red Bull Racing": 307.73,
+      "Mercedes": 330.72,
+      "Aston Martin": 352.17,
+      "Alpine": 373.06,
+      "Haas F1 Team": 395.63,
+      "Racing Bulls": 419.19,
+      "Williams": 440.77,
+      "Kick Sauber": 466.3
+    }
+  },
+  "2025:9": {
+    "start": 251.65,
+    "spacing": 25.05,
+    "stops": {
+      "McLaren": 252.49,
+      "Ferrari": 275.61,
+      "Red Bull Racing": 301.83,
+      "Mercedes": 327.14,
+      "Aston Martin": 352,
+      "Alpine": 375.96,
+      "Haas F1 Team": 402.25,
+      "Racing Bulls": 426.92,
+      "Williams": 453.25,
+      "Kick Sauber": 476.44
+    }
+  },
+  "2026:10": {
+    "start": 306.57,
+    "spacing": 16.18,
+    "stops": {
+      "Cadillac": 305.25,
+      "Alpine": 322.5,
+      "Audi": 339.56,
+      "Haas F1 Team": 355.66,
+      "Aston Martin": 372.2,
+      "Racing Bulls": 387.82,
+      "Williams": 402.59,
+      "Ferrari": 421,
+      "Red Bull Racing": 436.03,
+      "Mercedes": 452.35,
+      "McLaren": 467.25
+    }
+  },
+  "2026:12": {
+    "start": 722.88,
+    "spacing": 34.51,
+    "stops": {
+      "McLaren": 722.59,
+      "Mercedes": 757.07,
+      "Red Bull Racing": 792.08,
+      "Ferrari": 826.41,
+      "Williams": 861.56,
+      "Racing Bulls": 896.21,
+      "Aston Martin": 928.71,
+      "Haas F1 Team": 963.68,
+      "Audi": 1000.06,
+      "Alpine": 1034.31,
+      "Cadillac": 1066.79
+    },
+    "anchor": {
+      "x": 577.27,
+      "y": -914.62
+    }
+  },
+  "2026:14": {
+    "start": 365.89,
+    "spacing": 24.14,
+    "stops": {
+      "McLaren": 365.83,
+      "Mercedes": 390.61,
+      "Red Bull Racing": 413.21,
+      "Ferrari": 438.32,
+      "Williams": 462.72,
+      "Racing Bulls": 487.47,
+      "Aston Martin": 510.92,
+      "Haas F1 Team": 533.17,
+      "Audi": 559.13,
+      "Alpine": 583.66,
+      "Cadillac": 607.23
+    },
+    "anchor": {
+      "x": -3386.38,
+      "y": -5543.99
+    }
+  },
+  "2026:144": {
+    "start": 230.03,
+    "spacing": 18.91,
+    "stops": {
+      "McLaren": 229.34,
+      "Mercedes": 248.79,
+      "Red Bull Racing": 268.11,
+      "Ferrari": 287.14,
+      "Williams": 305.59,
+      "Racing Bulls": 324.37,
+      "Aston Martin": 344.9,
+      "Haas F1 Team": 362.1,
+      "Audi": 381.06,
+      "Alpine": 400.49,
+      "Cadillac": 418.3
+    },
+    "anchor": {
+      "x": 1451.09,
+      "y": -302.69
+    }
+  },
+  "2026:15": {
+    "start": 334.25,
+    "spacing": 24.02,
+    "stops": {
+      "McLaren": 334.23,
+      "Mercedes": 358.13,
+      "Red Bull Racing": 382.66,
+      "Ferrari": 406.31,
+      "Williams": 430.25,
+      "Racing Bulls": 454.89,
+      "Aston Martin": 477.55,
+      "Haas F1 Team": 502.24,
+      "Audi": 526.57,
+      "Alpine": 550.48,
+      "Cadillac": 574.65
+    }
+  },
+  "2026:150": {
+    "start": 241.43,
+    "spacing": 26.01,
+    "stops": {
+      "McLaren": 241.54,
+      "Mercedes": 267.46,
+      "Red Bull Racing": 292.63,
+      "Ferrari": 319.71,
+      "Williams": 345.72,
+      "Racing Bulls": 371.48,
+      "Aston Martin": 397.73,
+      "Haas F1 Team": 424.02,
+      "Audi": 449.43,
+      "Alpine": 475.11,
+      "Cadillac": 501.45
+    },
+    "anchor": {
+      "x": -1159.54,
+      "y": -560.55
+    }
+  },
+  "2026:151": {
+    "start": 277.66,
+    "spacing": 21.14,
+    "stops": {
+      "McLaren": 276.85,
+      "Mercedes": 298.36,
+      "Red Bull Racing": 319.94,
+      "Ferrari": 342.34,
+      "Williams": 363.34,
+      "Racing Bulls": 382.9,
+      "Aston Martin": 404.12,
+      "Haas F1 Team": 425.36,
+      "Audi": 447.16,
+      "Alpine": 468.09,
+      "Cadillac": 488.42
+    }
+  },
+  "2026:152": {
+    "start": 222.8,
+    "spacing": 20.35,
+    "stops": {
+      "McLaren": 218.55,
+      "Mercedes": 245.17,
+      "Red Bull Racing": 264.3,
+      "Ferrari": 285.71,
+      "Williams": 304.98,
+      "Racing Bulls": 325.52,
+      "Aston Martin": 344.5,
+      "Haas F1 Team": 365.09,
+      "Audi": 384.7,
+      "Alpine": 405.39,
+      "Cadillac": 426.21
+    },
+    "anchor": {
+      "x": 2205.35,
+      "y": -272.59
+    }
+  },
+  "2026:153": {
+    "start": 224.99,
+    "spacing": 32.07,
+    "stops": {
+      "McLaren": 228.21,
+      "Mercedes": 256.25,
+      "Red Bull Racing": 285.91,
+      "Ferrari": 324.04,
+      "Williams": 346.47,
+      "Racing Bulls": 454.54,
+      "Aston Martin": 484.95,
+      "Haas F1 Team": 512.87,
+      "Audi": 542.58
+    },
+    "anchor": {
+      "x": 5156.74,
+      "y": -1305.07
+    }
+  },
+  "2026:19": {
+    "start": 361.7,
+    "spacing": 22.97,
+    "stops": {
+      "McLaren": 361.23,
+      "Mercedes": 384.71,
+      "Red Bull Racing": 409.17,
+      "Ferrari": 430.68,
+      "Williams": 453.29,
+      "Racing Bulls": 476.92,
+      "Aston Martin": 498.35,
+      "Haas F1 Team": 522.24,
+      "Audi": 544.79,
+      "Alpine": 567.11,
+      "Cadillac": 593.74
+    }
+  },
+  "2026:2": {
+    "start": 451.58,
+    "spacing": 25.9,
+    "stops": {
+      "McLaren": 450.92,
+      "Mercedes": 477.52,
+      "Red Bull Racing": 503.53,
+      "Ferrari": 530,
+      "Williams": 555.76,
+      "Racing Bulls": 580.13,
+      "Aston Martin": 606.51,
+      "Haas F1 Team": 633.46,
+      "Audi": 659.26,
+      "Alpine": 685.13,
+      "Cadillac": 709.67
+    }
+  },
+  "2026:22": {
+    "start": 118.88,
+    "spacing": 16.58,
+    "stops": {
+      "Red Bull Racing": 136.71,
+      "Aston Martin": 199.4,
+      "Haas F1 Team": 218.45,
+      "Audi": 234.74,
+      "Cadillac": 269.49
+    }
+  },
+  "2026:23": {
+    "start": 202.46,
+    "spacing": 21.29,
+    "stops": {
+      "Cadillac": 200.07,
+      "Alpine": 224.98,
+      "Audi": 245.57,
+      "Haas F1 Team": 266.99,
+      "Aston Martin": 288.2,
+      "Racing Bulls": 308.82,
+      "Williams": 330.26,
+      "Ferrari": 351.92,
+      "Red Bull Racing": 372.74,
+      "Mercedes": 393.61,
+      "McLaren": 414.84
+    }
+  },
+  "2026:39": {
+    "start": 90.98,
+    "spacing": 24.81,
+    "stops": {
+      "Aston Martin": 115.55,
+      "Williams": 164.86,
+      "Red Bull Racing": 196.34,
+      "Mercedes": 214.8,
+      "Haas F1 Team": 236.48,
+      "Ferrari": 258.65,
+      "Racing Bulls": 290.11,
+      "Cadillac": 342.5
+    }
+  },
+  "2026:46": {
+    "start": 273.34,
+    "spacing": 24,
+    "stops": {
+      "Cadillac": 272.36,
+      "Alpine": 296.6,
+      "Audi": 320.63,
+      "Haas F1 Team": 348.81,
+      "Aston Martin": 369.86,
+      "Racing Bulls": 392.61,
+      "Williams": 416.9,
+      "Ferrari": 441.38,
+      "Red Bull Racing": 465.29,
+      "Mercedes": 488.98,
+      "McLaren": 513.18
+    }
+  },
+  "2026:55": {
+    "start": 234.41,
+    "spacing": 15.74,
+    "stops": {
+      "Mercedes": 232.94,
+      "Red Bull Racing": 253.74,
+      "Ferrari": 264.63,
+      "Williams": 280.9,
+      "Racing Bulls": 296.79,
+      "Aston Martin": 311.97,
+      "Haas F1 Team": 330.12,
+      "Audi": 344.77,
+      "Alpine": 360.55,
+      "Cadillac": 375.74
+    }
+  },
+  "2026:61": {
+    "start": 254.31,
+    "spacing": 22.4,
+    "stops": {
+      "McLaren": 254.26,
+      "Mercedes": 276.94,
+      "Red Bull Racing": 298.68,
+      "Ferrari": 321.66,
+      "Williams": 344.02,
+      "Racing Bulls": 366.93,
+      "Aston Martin": 387.99,
+      "Haas F1 Team": 411.26,
+      "Audi": 432.39,
+      "Alpine": 457.29,
+      "Cadillac": 477.89
+    },
+    "anchor": {
+      "x": 868.38,
+      "y": -388.76
+    }
+  },
+  "2026:65": {
+    "start": 216.73,
+    "spacing": 24.07,
+    "stops": {
+      "McLaren": 215.97,
+      "Mercedes": 240.71,
+      "Red Bull Racing": 265.33,
+      "Ferrari": 289.2,
+      "Williams": 313.62,
+      "Racing Bulls": 337.03,
+      "Haas F1 Team": 384.58,
+      "Audi": 410.36,
+      "Alpine": 432.71,
+      "Cadillac": 457.23
+    },
+    "anchor": {
+      "x": 62.35,
+      "y": 963.09
+    }
+  },
+  "2026:7": {
+    "start": 239.72,
+    "spacing": 24,
+    "stops": {
+      "McLaren": 238.98,
+      "Mercedes": 264.71,
+      "Red Bull Racing": 287.21,
+      "Ferrari": 312.15,
+      "Williams": 335.5,
+      "Racing Bulls": 360.46,
+      "Aston Martin": 383.4,
+      "Haas F1 Team": 407.58,
+      "Audi": 431.8,
+      "Alpine": 455.25,
+      "Cadillac": 480.12
+    }
+  },
+  "2026:70": {
+    "start": 252.45,
+    "spacing": 21.1,
+    "stops": {
+      "McLaren": 251.51,
+      "Mercedes": 273.55,
+      "Red Bull Racing": 294.96,
+      "Ferrari": 316.03,
+      "Williams": 337.42,
+      "Racing Bulls": 358.49,
+      "Aston Martin": 378.76,
+      "Haas F1 Team": 400.45,
+      "Audi": 420.91,
+      "Alpine": 442.28,
+      "Cadillac": 463.13
+    },
+    "anchor": {
+      "x": 1368.29,
+      "y": 2028.29
+    }
+  },
+  "2026:9": {
+    "start": 251.2,
+    "spacing": 24.86,
+    "stops": {
+      "McLaren": 249.9,
+      "Mercedes": 276.15,
+      "Red Bull Racing": 300.83,
+      "Ferrari": 326.46,
+      "Williams": 351.14,
+      "Racing Bulls": 376.07,
+      "Aston Martin": 400.46,
+      "Haas F1 Team": 424.99,
+      "Audi": 451.33,
+      "Alpine": 474.61,
+      "Cadillac": 498.41
+    },
+    "anchor": {
+      "x": -775.98,
+      "y": -639.97
+    }
+  }
+}

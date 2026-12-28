@@ -21,6 +21,8 @@ import { Tooltip } from "./Tooltip";
 type ArchiveTelemetryPanelProps = TelemetryPanelProps & {
   archiveManifest?: ArchiveManifest | null;
   autoEnable?: boolean;
+  /** Asked when the shortcut is used: while 2D and 3D cross-fade, both have a panel. */
+  isShown?: () => boolean;
   telemetry: CarTelemetryState;
 };
 
@@ -268,6 +270,7 @@ export const TelemetryPanel = ({
   currentTimeMs = 0,
   archiveManifest = null,
   autoEnable = false,
+  isShown,
   telemetry,
 }: ArchiveTelemetryPanelProps) => {
   const showSkeleton = isLoading && rows.length === 0;
@@ -292,6 +295,7 @@ export const TelemetryPanel = ({
 
   useEffect(() => {
     const handleKeyboardToggle = () => {
+      if (isShown?.() === false) return;
       setTelemetryEnabled((prev) => {
         const next = !prev;
         try {
@@ -305,7 +309,7 @@ export const TelemetryPanel = ({
 
     window.addEventListener("f1:toggle-telemetry", handleKeyboardToggle);
     return () => window.removeEventListener("f1:toggle-telemetry", handleKeyboardToggle);
-  }, []);
+  }, [isShown]);
 
   const handleToggleTelemetry = () => {
     setTelemetryEnabled((prev) => {

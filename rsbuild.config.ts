@@ -69,6 +69,8 @@ export default defineConfig({
       root: "dist",
     },
   },
+  // Lazy chunks reload the page when the 3D code is first fetched in the background.
+  dev: { lazyCompilation: false },
   server: {
     ...(process.env.F1_HTTPS_CERT && process.env.F1_HTTPS_KEY
       ? { https: {

@@ -4,10 +4,19 @@ import {
   buildDriverTeams,
   computeDriverStates,
 } from "../services/driverState.service";
-import { buildTrack, rotateTrackPoint } from "../services/trackBuilder.service";
+import { buildTrack, toReplayPlane } from "../services/trackBuilder.service";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
 import type { DriverRenderState } from "../types/replay.types";
+
+const buildReplayTrack = (data: ReplaySessionData) => {
+  const track = buildTrack(data);
+  return {
+    ...track,
+    trackPath: track.trackPath.map((point) => toReplayPlane(point)),
+    pitLanePath: track.pitLanePath.map((point) => toReplayPlane(point)),
+  };
+};
 
 export const useTrackComputation = ({
   data,
@@ -23,19 +32,19 @@ export const useTrackComputation = ({
   const sessionKey = data?.session.session_key;
   const [fallback, setFallback] = useState<{
     sessionKey: number;
-    track: ReturnType<typeof buildTrack>;
+    track: ReturnType<typeof buildReplayTrack>;
   } | null>(null);
   // Archived geometry is shared by all location windows for this session.
   // biome-ignore lint/correctness/useExhaustiveDependencies: track generation reads only supplied geometry when present
   const canonical = useMemo(
-    () => (data?.trackGeometry ? buildTrack(data) : null),
+    () => (data?.trackGeometry ? buildReplayTrack(data) : null),
     [data?.trackGeometry, sessionKey],
   );
   // Legacy archives can acquire a complete lap later. Keep the first valid circuit once found.
   // biome-ignore lint/correctness/useExhaustiveDependencies: revisions support existing mutated telemetry consumers
   useEffect(() => {
     if (!data || data.trackGeometry || fallback?.sessionKey === sessionKey) return;
-    const computed = buildTrack(data);
+    const computed = buildReplayTrack(data);
     if (computed.trackPath.length)
       setFallback({ sessionKey: data.session.session_key, track: computed });
   }, [data, dataRevision, fallback, sessionKey]);
@@ -46,8 +55,8 @@ export const useTrackComputation = ({
     if (!data || !track?.trackPath.length) return {};
     const states = computeDriverStates(data, currentTimeMs, track.normalization, carTelemetry);
     for (const state of Object.values(states)) {
-      if (state.position) state.position = rotateTrackPoint(state.position, track.rotation);
-      if (state.direction) state.direction = rotateTrackPoint(state.direction, track.rotation);
+      if (state.position) state.position = toReplayPlane(state.position, track.rotation);
+      if (state.direction) state.direction = toReplayPlane(state.direction, track.rotation);
     }
     return states;
   }, [data, dataRevision, currentTimeMs, track, carTelemetry]);
@@ -63,6 +72,7 @@ export const useTrackComputation = ({
   return {
     trackPath: track?.trackPath ?? [],
     pitLanePath: track?.pitLanePath ?? [],
+    trackRotation: track?.rotation ?? 0,
     driverStates,
     driverNames,
     driverFullNames,

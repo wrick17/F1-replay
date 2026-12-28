@@ -30,30 +30,50 @@
   background: #ef444420;
   color: #fff;
 }
-.replay-flat,
+.replay-3d-progress {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #ffffff30;
+  stroke-width: 2.5;
+  transform: rotate(-90deg);
+}
+.replay-3d-progress circle + circle {
+  stroke: #f87171;
+  stroke-dasharray: var(--replay-3d-progress, 0) 1;
+  transition: stroke-dasharray 200ms linear;
+}
+/* Opacity and visibility of the two layers follow useViewTransition3D. */
 .replay-spatial {
-  transition:
-    opacity 650ms ease,
-    transform 650ms ease;
-}
-.replay-flat {
-  opacity: 1;
-  transform-origin: center;
-}
-.replay-spatial {
+  visibility: hidden;
   opacity: 0;
-  pointer-events: none;
-  transform: scale(1.025);
 }
-.replay-is-3d .replay-flat {
-  opacity: 0;
-  transform: perspective(1000px) rotateX(18deg) scale(0.92);
+.replay-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
   pointer-events: none;
 }
-.replay-is-3d .replay-spatial {
-  opacity: 1;
-  transform: scale(1);
-  pointer-events: auto;
+.replay-hud:not([inert]) {
+  animation: replay-fade-in 450ms 250ms ease backwards;
+}
+.replay-view-moving .replay-hud[inert] {
+  animation: replay-fade-out 250ms ease forwards;
+}
+@keyframes replay-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes replay-fade-in-3d {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes replay-fade-out {
+  to {
+    opacity: 0;
+  }
 }
 .replay-is-3d .replay-stage {
   position: fixed;
@@ -69,7 +89,30 @@
 .replay-is-3d > footer {
   display: none;
 }
-.replay-is-3d .replay-header {
+.replay-shell > header,
+.replay-shell > aside,
+.replay-shell > footer {
+  animation: replay-fade-in 400ms ease;
+}
+.replay-shell > aside[inert],
+.replay-shell > footer[inert] {
+  animation: replay-fade-out 250ms ease forwards;
+}
+@media (min-width: 768px) {
+  .replay-view-moving > aside,
+  .replay-view-moving > footer {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .replay-is-3d .replay-map {
+    position: absolute;
+    width: auto;
+    height: auto;
+  }
+}
+.replay-shell[data-view="3d"] .replay-header {
+  animation: replay-fade-in-3d 400ms ease;
   position: fixed;
   z-index: 50;
   inset: 12px 20px auto;
@@ -83,11 +126,11 @@
   box-shadow: 0 8px 32px #00000024;
   backdrop-filter: blur(18px);
 }
-.replay-is-3d .replay-brand {
+.replay-shell[data-view="3d"] .replay-brand {
   flex-wrap: nowrap;
   flex-shrink: 0;
 }
-.replay-is-3d .replay-load-status {
+.replay-shell[data-view="3d"] .replay-load-status {
   display: none;
 }
 .replay-game-session {
@@ -133,22 +176,22 @@
   backdrop-filter: blur(24px);
 }
 @media (max-width: 767px) {
-  .replay-is-3d .replay-header {
+  .replay-shell[data-view="3d"] .replay-header {
     inset: 10px 10px auto;
     gap: 8px;
     padding: 9px;
   }
-  .replay-is-3d .replay-brand {
+  .replay-shell[data-view="3d"] .replay-brand {
     gap: 5px;
   }
-  .replay-is-3d .replay-brand img {
+  .replay-shell[data-view="3d"] .replay-brand img {
     height: 19px;
   }
-  .replay-is-3d .replay-view-toggle {
+  .replay-shell[data-view="3d"] .replay-view-toggle {
     padding: 6px;
     gap: 4px;
   }
-  .replay-is-3d .replay-panels-label {
+  .replay-shell[data-view="3d"] .replay-panels-label {
     display: none;
   }
   .replay-game-session > summary {
@@ -162,11 +205,6 @@
     display: none;
   }
 }
-.replay-shell > aside {
-  transition:
-    opacity 300ms,
-    transform 450ms;
-}
 .replay-panels-hidden > aside {
   display: none;
 }
@@ -179,9 +217,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .replay-flat,
-  .replay-spatial,
-  .replay-shell > aside,
+  .replay-3d-progress circle + circle,
   .replay-shell > header,
   .replay-shell > footer {
     transition: none;

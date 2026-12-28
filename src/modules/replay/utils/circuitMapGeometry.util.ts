@@ -1,11 +1,18 @@
 import type { MapPoint, MapPolygon } from "../types/circuitSurroundings.types";
 
-export const mapBounds = (points: MapPoint[]) => ({
-  minX: Math.min(...points.map((p) => p[0])),
-  maxX: Math.max(...points.map((p) => p[0])),
-  minY: Math.min(...points.map((p) => p[1])),
-  maxY: Math.max(...points.map((p) => p[1])),
-});
+export const mapBounds = (points: MapPoint[]) => {
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const [x, y] of points) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  return { minX, maxX, minY, maxY };
+};
 
 export const mapContainsPoint = (point: MapPoint, polygon: MapPolygon) => {
   const inRing = (ring: MapPoint[]) => {
@@ -63,14 +70,14 @@ export const sampleMapTerrain = (
     iy = Math.min(Math.floor(y), terrain.height - 2);
   const tx = x - ix,
     ty = y - iy;
-  const [a, b, c, d] = [
-    terrain.heights[iy * terrain.width + ix],
-    terrain.heights[iy * terrain.width + ix + 1],
-    terrain.heights[(iy + 1) * terrain.width + ix],
-    terrain.heights[(iy + 1) * terrain.width + ix + 1],
-  ];
-  if (![a, b, c, d].every(Number.isFinite)) return undefined;
-  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+  const corner = iy * terrain.width + ix,
+    a = terrain.heights[corner],
+    b = terrain.heights[corner + 1],
+    c = terrain.heights[corner + terrain.width],
+    d = terrain.heights[corner + terrain.width + 1];
+  const height = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+  // Any missing corner makes the sum missing too.
+  return Number.isFinite(height) ? height : undefined;
 };
 
 /** Visible SVG coordinates for the full screen, without changing the track's existing transform. */

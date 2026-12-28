@@ -65,6 +65,18 @@ export const cleanTrackPoints3D = (source: TrackPoint3D[], closed: boolean) => {
   return cleaned;
 };
 
+/** A recorded lap often runs on past its own start; that overlap would fold the road at the seam. */
+export const trimLapOverlap3D = (points: TrackPoint3D[]) => {
+  let end = points.length;
+  while (
+    end > 4 &&
+    points.length - end < 12 &&
+    directionCosine(points[0], points[1], points[0], points[end - 1]) > 0.7
+  )
+    end--;
+  return end < points.length ? points.slice(0, end) : points;
+};
+
 export const offsetTrackFrame3D = (
   { point, tangent }: TrackFrame3D,
   offset: number,
@@ -329,6 +341,71 @@ export const retainingWallNeeded3D = (
 };
 
 /** Distance to the actual segments, including the closing segment of a circuit. */
+const PATH_CHUNK = 24;
+type PathChunk3D = {
+  from: number;
+  to: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+};
+const pathChunks = new WeakMap<readonly { x: number; z: number }[], PathChunk3D[]>();
+/** Boxes around short runs of a path's segments, so a search can pass over most of it. */
+export const pathChunks3D = (path: readonly { x: number; z: number }[]) => {
+  const known = pathChunks.get(path);
+  if (known) return known;
+  const chunks: PathChunk3D[] = [];
+  for (let from = 0; from < path.length - 1; from += PATH_CHUNK) {
+    const to = Math.min(path.length - 1, from + PATH_CHUNK);
+    const chunk = { from, to, minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (let i = from; i <= to; i++) {
+      chunk.minX = Math.min(chunk.minX, path[i].x);
+      chunk.maxX = Math.max(chunk.maxX, path[i].x);
+      chunk.minZ = Math.min(chunk.minZ, path[i].z);
+      chunk.maxZ = Math.max(chunk.maxZ, path[i].z);
+    }
+    chunks.push(chunk);
+  }
+  pathChunks.set(path, chunks);
+  return chunks;
+};
+
+/** Index of the path point closest to a place; the first one when several are equally close. */
+export const nearestPathPoint3D = (
+  path: readonly { x: number; z: number }[],
+  x: number,
+  z: number,
+) => {
+  let least = Infinity,
+    nearest = 0;
+  const chunks = pathChunks3D(path);
+  const away = ({ minX, maxX, minZ, maxZ }: PathChunk3D) => {
+    const dx = Math.max(minX - x, x - maxX, 0),
+      dz = Math.max(minZ - z, z - maxZ, 0);
+    return dx * dx + dz * dz;
+  };
+  let first = 0;
+  chunks.forEach((chunk, index) => {
+    if (away(chunk) < away(chunks[first])) first = index;
+  });
+  for (let k = -1; k < chunks.length; k++) {
+    const chunk = chunks[k < 0 ? first : k];
+    if (!chunk || (k >= 0 && away(chunk) > least * (1 + 1e-9))) continue;
+    for (let i = chunk.from; i <= chunk.to; i++) {
+      const dx = path[i].x - x,
+        dz = path[i].z - z,
+        squared = dx * dx + dz * dz;
+      if (squared < least || (squared === least && i < nearest)) {
+        least = squared;
+        nearest = i;
+      }
+    }
+  }
+  return nearest;
+};
+
+/** Paths are measured once and must not change afterwards. */
 export const distanceToTrack3D = (
   point: TrackPoint3D,
   path: TrackPoint3D[],
@@ -337,27 +414,51 @@ export const distanceToTrack3D = (
   excludedProgress?: [number, number],
 ) => {
   let minimum = Number.POSITIVE_INFINITY;
-  for (let index = 0; index < path.length - (closed ? 0 : 1); index++) {
-    const progress = (index + 0.5) / (path.length - 1);
-    if (excludedProgress && progress >= excludedProgress[0] && progress <= excludedProgress[1])
-      continue;
-    const a = path[index];
-    const b = path[(index + 1) % path.length];
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const lengthSquared = dx * dx + dz * dz;
-    const t = lengthSquared
-      ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / lengthSquared))
-      : 0;
-    if (
-      point.y !== undefined &&
-      Math.abs(point.y - ((a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * t)) > heightTolerance
-    )
-      continue;
-    const offsetX = point.x - a.x - t * dx;
-    const offsetZ = point.z - a.z - t * dz;
-    minimum = Math.min(minimum, offsetX * offsetX + offsetZ * offsetZ);
+  const measure = (from: number, to: number) => {
+    for (let index = from; index < to; index++) {
+      const progress = (index + 0.5) / (path.length - 1);
+      if (excludedProgress && progress >= excludedProgress[0] && progress <= excludedProgress[1])
+        continue;
+      const a = path[index];
+      const b = path[(index + 1) % path.length];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lengthSquared = dx * dx + dz * dz;
+      const t = lengthSquared
+        ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / lengthSquared))
+        : 0;
+      if (
+        point.y !== undefined &&
+        Math.abs(point.y - ((a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * t)) > heightTolerance
+      )
+        continue;
+      const offsetX = point.x - a.x - t * dx;
+      const offsetZ = point.z - a.z - t * dz;
+      minimum = Math.min(minimum, offsetX * offsetX + offsetZ * offsetZ);
+    }
+  };
+  if (path.length <= PATH_CHUNK * 2) {
+    measure(0, path.length - (closed ? 0 : 1));
+    return Math.sqrt(minimum);
   }
+  if (closed) measure(path.length - 1, path.length);
+  const chunks = pathChunks3D(path);
+  const away = ({ minX, maxX, minZ, maxZ }: PathChunk3D) =>
+    Math.max(minX - point.x, point.x - maxX, 0) ** 2 +
+    Math.max(minZ - point.z, point.z - maxZ, 0) ** 2;
+  let first = chunks[0],
+    least = Number.POSITIVE_INFINITY;
+  for (const chunk of chunks) {
+    const distance = away(chunk);
+    if (distance < least) {
+      least = distance;
+      first = chunk;
+    }
+  }
+  measure(first.from, first.to);
+  // The margin keeps rounding from passing over an equally near chunk.
+  for (const chunk of chunks)
+    if (chunk !== first && away(chunk) <= minimum * (1 + 1e-9)) measure(chunk.from, chunk.to);
   return Math.sqrt(minimum);
 };
 
@@ -508,7 +609,24 @@ export const smoothTrackAngle3D = (
   return current + difference * (1 - Math.exp(-14 * Math.max(0, seconds)));
 };
 
-export const PIT_BOX_3D = { spacing: 0.009, apronDepth: 0.005, garageDepth: 0.008, height: 0.005 };
+/**
+ * Pit lane cross-section in metres from the fast lane centre, positive towards the garages.
+ * On circuits where the drawn road is too close, the pit plan shifts the whole section.
+ */
+export const PIT_LANE_3D = {
+  /** Half width of the entry and exit roads, and the wall-side edge along the boxes. */
+  halfWidthM: 3,
+  fastLaneHalfWidthM: 1.9,
+  innerLaneEndM: 5.4,
+  boxOffsetM: 7.15,
+  boxEndM: 8.9,
+  garageDoorM: 11,
+  garageOffsetM: 15,
+  garageBackM: 19,
+} as const;
+
+/** Each team parks two cars, this many metres either side of its garage's middle. */
+export const pitGarageSlotM = (lengthM: number) => Math.min(4.6, lengthM * 0.22);
 
 /** Choose a coherent row on the straightest usable side of a recorded pit lane. */
 export const selectPitBoxRow3D = (
@@ -526,7 +644,7 @@ export const selectPitBoxRow3D = (
         ),
     );
   const total = distances.at(-1) ?? 0;
-  const maximumSpacing = Math.min(PIT_BOX_3D.spacing, Math.max(0.0065, (total * 0.8) / maximum));
+  const maximumSpacing = Math.min(0.009, Math.max(0.0065, (total * 0.8) / maximum));
   if (total * 0.8 < 0.0065) return [];
   const at = (distance: number) => {
     let i = 0;
@@ -576,4 +694,348 @@ export const selectPitBoxRow3D = (
       }
   }
   return best;
+};
+
+export type TrackSample3D = TrackFrame3D & {
+  /** Metres along the route. */ distance: number;
+  progress: number;
+  /** 1/metre; positive bends towards positive lateral offsets. */ curvature: number;
+};
+type Curve3D = {
+  getPointAt: (progress: number) => { x: number; y: number; z: number };
+};
+
+const turnBetween = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Sample a route by curvature: under a metre in hairpins, up to `maximumStep` on straights. */
+export const sampleTrack3D = (
+  curve: Curve3D,
+  closed: boolean,
+  metersToWorld: number,
+  maximumStep = 8,
+  forced: number[] = [],
+): TrackSample3D[] => {
+  const rough = Array.from({ length: 401 }, (_, index) => curve.getPointAt(index / 400));
+  const roughLength = rough
+    .slice(1)
+    .reduce((sum, p, i) => sum + Math.hypot(p.x - rough[i].x, p.z - rough[i].z), 0);
+  const count = Math.min(12000, Math.max(16, Math.ceil(roughLength / metersToWorld)));
+  // `getPointAt` bunches points where recorded positions nearly repeat, and smoothing a bunch
+  // folds the line back on itself, so space the points evenly by real distance first.
+  const uneven = Array.from({ length: count + 1 }, (_, index) => curve.getPointAt(index / count));
+  const run = [0];
+  for (let i = 1; i <= count; i++)
+    run.push(run[i - 1] + Math.hypot(uneven[i].x - uneven[i - 1].x, uneven[i].z - uneven[i - 1].z));
+  let segment = 0;
+  const points = Array.from({ length: count + 1 }, (_, index) => {
+    const target = (run[count] * index) / count;
+    while (segment < count - 1 && run[segment + 1] < target) segment++;
+    const fraction = (target - run[segment]) / (run[segment + 1] - run[segment] || 1);
+    const { x, y, z } = curve.getPointAt(Math.min(1, (segment + fraction) / count));
+    return { x, y, z };
+  });
+  const at = (index: number) =>
+    closed ? ((index % count) + count) % count : Math.max(0, Math.min(count, index));
+  // Taubin smoothing removes GPS wobble shorter than about 30 m without cutting corners.
+  const xs = Float64Array.from(points, (p) => p.x),
+    zs = Float64Array.from(points, (p) => p.z);
+  const last = closed ? count - 1 : count;
+  for (let pass = 0; pass < 120; pass++) {
+    const weight = pass % 2 ? -0.506 : 0.5;
+    for (const line of [xs, zs]) {
+      const first = line[0];
+      let before = closed ? line[last] : first;
+      for (let i = 0; i <= last; i++) {
+        const value = line[i];
+        const after = i < last ? line[i + 1] : closed ? first : value;
+        if (closed || (i > 0 && i < last)) line[i] += ((before + after) / 2 - value) * weight;
+        before = value;
+      }
+      if (closed) line[count] = line[0];
+    }
+  }
+  points.forEach((p, i) => {
+    p.x = xs[i];
+    p.z = zs[i];
+  });
+  const distances = [0];
+  for (let i = 1; i <= count; i++)
+    distances.push(
+      distances[i - 1] +
+        Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z) / metersToWorld,
+    );
+  // A centred chord hides GPS kinks that would otherwise fan out along the road edges.
+  const headings = points.map((_, i) => {
+    const a = points[at(i - 3)],
+      b = points[at(i + 3)];
+    return Math.atan2(b.x - a.x, b.z - a.z);
+  });
+  const turns = headings.map((_, i) => turnBetween(headings[at(i - 6)], headings[at(i + 6)]) / 12);
+  const curvature = turns.map((_, i) => {
+    let sum = 0;
+    for (let k = -5; k <= 5; k++) sum += turns[at(i + k)];
+    return sum / 11;
+  });
+  const forcedIndices = new Set(forced.map((progress) => Math.round(progress * count)));
+  const result: TrackSample3D[] = [];
+  let kept = -1;
+  for (let i = 0; i <= count; i++) {
+    if (
+      kept >= 0 &&
+      i < count &&
+      !forcedIndices.has(i) &&
+      distances[i] - distances[kept] < maximumStep &&
+      Math.abs(turnBetween(headings[kept], headings[i])) < 0.022
+    )
+      continue;
+    const before = points[at(i - 3)],
+      after = points[at(i + 3)];
+    const run = Math.hypot(after.x - before.x, after.z - before.z) || 1;
+    result.push({
+      point: { x: points[i].x, y: points[i].y, z: points[i].z },
+      tangent: {
+        x: Math.sin(headings[i]),
+        z: Math.cos(headings[i]),
+        y: (after.y - before.y) / run,
+      },
+      distance: distances[i],
+      progress: i / count,
+      curvature: curvature[i],
+    });
+    kept = i;
+  }
+  return result;
+};
+
+/** Grid lookup of the closest route segment; replaces whole-lap scans in world building. */
+export const createTrackIndex3D = (path: TrackPoint3D[], cellSize: number) => {
+  const count = Math.max(0, path.length - 1);
+  const at = (value: number) => Math.floor(value / cellSize);
+  let minX = Infinity,
+    maxX = -Infinity,
+    minZ = Infinity,
+    maxZ = -Infinity;
+  if (count)
+    for (const { x, z } of path) {
+      minX = Math.min(minX, at(x));
+      maxX = Math.max(maxX, at(x));
+      minZ = Math.min(minZ, at(z));
+      maxZ = Math.max(maxZ, at(z));
+    }
+  const width = count ? maxX - minX + 1 : 0,
+    depth = count ? maxZ - minZ + 1 : 0;
+  // Segments of one cell lie together in `items`, in path order, from `starts[cell]` on.
+  const starts = new Int32Array(width * depth + 1);
+  const eachCell = (i: number, visit: (cell: number) => void) => {
+    const a = path[i],
+      b = path[i + 1];
+    for (let x = at(Math.min(a.x, b.x)); x <= at(Math.max(a.x, b.x)); x++)
+      for (let z = at(Math.min(a.z, b.z)); z <= at(Math.max(a.z, b.z)); z++)
+        visit((x - minX) * depth + z - minZ);
+  };
+  for (let i = 0; i < count; i++)
+    eachCell(i, (cell) => {
+      starts[cell + 1]++;
+    });
+  for (let cell = 0; cell < width * depth; cell++) starts[cell + 1] += starts[cell];
+  const items = new Int32Array(starts[width * depth]),
+    filled = starts.slice();
+  for (let i = 0; i < count; i++)
+    eachCell(i, (cell) => {
+      items[filled[cell]++] = i;
+    });
+  const xs = Float64Array.from(path, (point) => point.x),
+    zs = Float64Array.from(path, (point) => point.z);
+  return (
+    x: number,
+    z: number,
+    maximum: number,
+    skip?: (segment: number) => boolean,
+  ): { distance: number; segment: number; fraction: number } => {
+    const cx = at(x) - minX,
+      cz = at(z) - minZ;
+    const rings = Math.ceil(maximum / cellSize);
+    let best = maximum * maximum,
+      segment = -1,
+      fraction = 0;
+    for (let ring = 0; ring <= rings; ring++) {
+      if (ring > 1 && best < ((ring - 1) * cellSize) ** 2) break;
+      for (let dx = -ring; dx <= ring; dx++) {
+        const column = cx + dx;
+        if (!(column >= 0 && column < width)) continue;
+        const step = Math.abs(dx) === ring || ring === 0 ? 1 : ring * 2;
+        for (let dz = -ring; dz <= ring; dz += step) {
+          const row = cz + dz;
+          if (row < 0 || row >= depth) continue;
+          const cell = column * depth + row;
+          for (let k = starts[cell]; k < starts[cell + 1]; k++) {
+            const i = items[k];
+            if (skip?.(i)) continue;
+            const ax = xs[i],
+              az = zs[i];
+            const vx = xs[i + 1] - ax,
+              vz = zs[i + 1] - az,
+              squared = vx * vx + vz * vz;
+            const t = squared
+              ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / squared))
+              : 0;
+            const offX = ax + vx * t - x,
+              offZ = az + vz * t - z;
+            const d = offX * offX + offZ * offZ;
+            if (d < best) {
+              best = d;
+              segment = i;
+              fraction = t;
+            }
+          }
+        }
+      }
+    }
+    return { distance: segment < 0 ? Infinity : Math.sqrt(best), segment, fraction };
+  };
+};
+
+export type TrackCorner3D = {
+  start: number;
+  apex: number;
+  end: number;
+  /** The stretch around the apex that turns at half the peak rate or more. */ tight: [
+    number,
+    number,
+  ];
+  /** Side of the outside of the bend, as an offset sign. */ outside: number;
+  /** Radians turned. */ angle: number;
+  /** Metres per second at the apex. */ speed: number;
+  /** Metres per second at the end of the straight before it. */ approach: number;
+};
+
+/** Estimate speed, braking and corners from the shape alone, so every circuit gets them. */
+export const analyzeTrack3D = (samples: TrackSample3D[]) => {
+  const count = samples.length;
+  const limit = samples.map(({ curvature }) =>
+    Math.min(92, Math.sqrt(34 / Math.max(1e-4, Math.abs(curvature)))),
+  );
+  const speed = [...limit];
+  const step = (i: number) =>
+    i > 0
+      ? samples[i].distance - samples[i - 1].distance
+      : samples[count - 1].distance - samples[count - 2].distance;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < count; i++) {
+      const before = speed[(i + count - 1) % count];
+      const drive = 13 * Math.max(0.08, 1 - (before / 95) ** 2);
+      speed[i] = Math.min(speed[i], Math.sqrt(before ** 2 + 2 * drive * step(i)));
+    }
+  }
+  const accelerated = [...speed];
+  for (let pass = 0; pass < 2; pass++)
+    for (let i = count - 1; i >= 0; i--) {
+      const next = (i + 1) % count;
+      speed[i] = Math.min(speed[i], Math.sqrt(speed[next] ** 2 + 2 * 38 * step(next)));
+    }
+  const braking = speed.map((value, i) => Math.min(1, Math.max(0, accelerated[i] - value) / 7));
+  const corners: TrackCorner3D[] = [];
+  for (let i = 1; i < count; ) {
+    const sign = Math.sign(samples[i].curvature);
+    const bends = (index: number) =>
+      Math.abs(samples[index].curvature) > 1 / 280 && Math.sign(samples[index].curvature) === sign;
+    if (!sign || !bends(i)) {
+      i++;
+      continue;
+    }
+    const first = i;
+    let apex = i,
+      angle = 0;
+    while (i < count && bends(i)) {
+      if (Math.abs(samples[i].curvature) > Math.abs(samples[apex].curvature)) apex = i;
+      angle += Math.abs(samples[i].curvature) * step(i);
+      i++;
+    }
+    if (angle < 0.22) continue;
+    const half = Math.abs(samples[apex].curvature) / 2;
+    let tightFirst = first,
+      tightLast = i - 1;
+    while (Math.abs(samples[tightFirst].curvature) < half) tightFirst++;
+    while (Math.abs(samples[tightLast].curvature) < half) tightLast--;
+    let approach = 0;
+    for (let back = 0; back < count; back++) {
+      const index = (first - back + count) % count;
+      approach = Math.max(approach, speed[index]);
+      const gap = samples[first].distance - samples[index].distance;
+      if ((gap < 0 ? gap + samples[count - 1].distance : gap) > 160) break;
+    }
+    corners.push({
+      start: samples[first].distance,
+      apex: samples[apex].distance,
+      end: samples[i - 1].distance,
+      tight: [samples[tightFirst].distance, samples[tightLast].distance],
+      outside: -sign,
+      angle,
+      speed: speed[apex],
+      approach,
+    });
+  }
+  return { speed, braking, corners };
+};
+
+/** Lower a profile until it changes gently, never rising above the clearance it was given. */
+export const easeTrackOffsets3D = (
+  values: number[],
+  distances: number[],
+  slope: number,
+  closed: boolean,
+) => {
+  const eased = [...values];
+  const count = eased.length;
+  for (let pass = 0; pass < (closed ? 2 : 1); pass++) {
+    if (closed) eased[0] = eased[count - 1] = Math.min(eased[0], eased[count - 1]);
+    for (let i = 1; i < count; i++)
+      eased[i] = Math.min(eased[i], eased[i - 1] + slope * (distances[i] - distances[i - 1]));
+    for (let i = count - 2; i >= 0; i--)
+      eased[i] = Math.min(eased[i], eased[i + 1] + slope * (distances[i + 1] - distances[i]));
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const previous = [...eased];
+    for (let i = 1; i < count - 1; i++) {
+      const t =
+        (distances[i] - distances[i - 1]) / Math.max(1e-6, distances[i + 1] - distances[i - 1]);
+      eased[i] = Math.min(eased[i], previous[i - 1] * (1 - t) + previous[i + 1] * t);
+    }
+  }
+  if (closed) eased[0] = eased[count - 1] = Math.min(eased[0], eased[count - 1]);
+  return eased;
+};
+
+export type Rectangle3D = { x: number; z: number; angle: number; width: number; length: number };
+
+/** Local +X is `width`, local +Z is `length`, as in the stand contract. */
+export const rectanglePoint3D = (
+  { x, z, angle }: { x: number; z: number; angle: number },
+  localX: number,
+  localZ: number,
+) => ({
+  x: x + Math.cos(angle) * localX + Math.sin(angle) * localZ,
+  z: z - Math.sin(angle) * localX + Math.cos(angle) * localZ,
+});
+
+export const rectanglesOverlap3D = (a: Rectangle3D, b: Rectangle3D, gap = 0) => {
+  // One of two square axes carries at least 1/√2 of the distance, so these are surely apart.
+  const reach =
+    (Math.hypot(a.width, a.length) + Math.hypot(b.width, b.length)) / 2 + Math.max(0, gap);
+  if (Math.hypot(a.x - b.x, a.z - b.z) > reach * 1.42) return false;
+  const corners = (r: Rectangle3D) =>
+    [-1, 1].flatMap((i) =>
+      [-1, 1].map((j) => rectanglePoint3D(r, (i * r.width) / 2, (j * r.length) / 2)),
+    );
+  const ca = corners(a),
+    cb = corners(b);
+  for (const angle of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
+    const project = (p: { x: number; z: number }) => p.x * Math.cos(angle) - p.z * Math.sin(angle);
+    const pa = ca.map(project),
+      pb = cb.map(project);
+    if (Math.max(...pa) + gap <= Math.min(...pb) || Math.max(...pb) + gap <= Math.min(...pa))
+      return false;
+  }
+  return true;
 };

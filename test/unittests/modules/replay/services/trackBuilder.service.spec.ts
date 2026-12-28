@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { computeDriverStates } from "modules/replay/services/driverState.service";
-import { buildTrack, buildTrackGeometry, rotateTrackPoint } from "modules/replay/services/trackBuilder.service";
+import { buildTrack, buildTrackGeometry, rotateTrackPoint, toReplayPlane } from "modules/replay/services/trackBuilder.service";
+import { toPoint2D } from "modules/replay/utils/geometry.util";
 import type { ReplaySessionData } from "modules/replay/types/openf1.types";
 
 const sample = (driverNumber: number) => Array.from({ length: 100 }, (_, i) => ({
@@ -251,4 +252,12 @@ it("derives car heading from the replay cursor even after a backward seek", () =
   expect(computeDriverStates(data, 1500, normalization)[1].direction!.y).toBeGreaterThan(0);
   expect(computeDriverStates(data, 999, normalization)[1].direction).toBeUndefined();
   expect(computeDriverStates(data, 10000, normalization)[1].direction).toBeUndefined();
+});
+
+
+it("maps north higher in 2D and to smaller z in 3D", () => {
+  const north = toReplayPlane({ x: 0.2, y: 0.7, z: 0 });
+  const south = toReplayPlane({ x: 0.2, y: 0.3, z: 0 });
+  expect(north.y).toBeLessThan(south.y);
+  expect(toPoint2D(north).y).toBeLessThan(toPoint2D(south).y);
 });
