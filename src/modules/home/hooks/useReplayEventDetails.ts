@@ -1,68 +1,61 @@
 import { useEffect, useState } from "react";
 import type { ReplayRouteParams } from "../../../app/routing";
 import {
+  type EventProgress,
   loadArchiveEventDetails,
   loadEventDetailsSupplement,
 } from "../services/eventDetails.service";
 import type { ReplayEventDetails } from "../types/home.types";
 
-type ReplayEventDetailsState = {
+type State = Omit<EventProgress, "data"> & {
   data: ReplayEventDetails | null;
   loading: boolean;
   error: string | null;
 };
+const initial: State = {
+  data: null,
+  loading: true,
+  error: null,
+  resultsLoading: true,
+  resultsError: null,
+  telemetryLoading: true,
+};
 
-export const useReplayEventDetails = (route: ReplayRouteParams | null): ReplayEventDetailsState => {
-  const [state, setState] = useState<ReplayEventDetailsState>({
-    data: null,
-    loading: true,
-    error: null,
-  });
-
+export function useReplayEventDetails(route: ReplayRouteParams | null): State {
+  const [state, set] = useState(initial);
+  const year = route?.year;
+  const round = route?.round;
+  const sessionType = route?.sessionType;
   useEffect(() => {
-    if (!route) {
-      setState({ data: null, loading: false, error: "Invalid event URL." });
+    const controller = new AbortController();
+    const { signal } = controller;
+    const fail = (error: string) => {
+      if (!signal.aborted)
+        set({ ...initial, loading: false, telemetryLoading: false, resultsLoading: false, error });
+    };
+    if (!year || !round || !sessionType) {
+      fail("Invalid event URL.");
       return;
     }
-
-    const controller = new AbortController();
-    setState({ data: null, loading: true, error: null });
-
+    set(initial);
     const load = async () => {
-      try {
-        const archive = await loadArchiveEventDetails(route, controller.signal);
-        if (!controller.signal.aborted) {
-          if (!archive) {
-            setState({ data: null, loading: false, error: "Replay details not found." });
-            return;
-          }
-          setState({ data: archive.data, loading: false, error: null });
-          try {
-            const supplemented = await loadEventDetailsSupplement(archive, controller.signal);
-            if (!controller.signal.aborted) {
-              setState({ data: supplemented, loading: false, error: null });
-            }
-          } catch {
-            // Archive details remain useful when optional public result data fails.
-          }
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setState({
-            data: null,
-            loading: false,
-            error: error instanceof Error ? error.message : "Failed to load event details",
-          });
-        }
+      const archive = await loadArchiveEventDetails({ year, round, sessionType }, signal);
+      if (signal.aborted) return;
+      if (!archive) {
+        fail("Replay details not found.");
+        return;
       }
+      set({ ...initial, data: archive.data, loading: false });
+      await loadEventDetailsSupplement(
+        archive,
+        (progress) => set({ ...progress, loading: false, error: null }),
+        signal,
+      );
     };
-
-    void load();
-
-    return () => {
-      controller.abort();
-    };
-  }, [route]);
-
+    void load().catch((error) =>
+      fail(error instanceof Error ? error.message : "Failed to load event details"),
+    );
+    return () => controller.abort();
+  }, [year, round, sessionType]);
   return state;
-};
+}

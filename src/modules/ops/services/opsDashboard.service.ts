@@ -23,3 +23,31 @@ export const byNewestSession = (a: ArchiveCatalogSession, b: ArchiveCatalogSessi
   b.year - a.year ||
   b.round - a.round ||
   Date.parse(b.session.date_start) - Date.parse(a.session.date_start);
+
+export type ArchiveSeason = {
+  year: number;
+  sessions: ArchiveCatalogSession[];
+  /** Sessions a finished weekend should have but the archive lacks. */
+  missing: { round: number; meetingName: string; type: "Qualifying" | "Race" }[];
+};
+
+export const groupBySeason = (catalog: ArchiveCatalog, now = Date.now()): ArchiveSeason[] => {
+  const seasons = new Map<number, ArchiveSeason>();
+  for (const session of [...catalog.sessions].sort(byNewestSession)) {
+    const season = seasons.get(session.year) ?? { year: session.year, sessions: [], missing: [] };
+    season.sessions.push(session);
+    seasons.set(session.year, season);
+  }
+  for (const season of seasons.values()) {
+    const meetings = new Map(season.sessions.map((session) => [session.round, session.meeting]));
+    for (const [round, meeting] of meetings) {
+      if (Date.parse(meeting.date_end) > now) continue;
+      for (const type of ["Qualifying", "Race"] as const) {
+        if (!season.sessions.some((session) => session.round === round && session.type === type)) {
+          season.missing.push({ round, meetingName: meeting.meeting_name, type });
+        }
+      }
+    }
+  }
+  return [...seasons.values()];
+};

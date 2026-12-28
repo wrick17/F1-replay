@@ -18,7 +18,10 @@
     "format": "biome format --write src/",
     "archive:publish": "bun scripts/archive/publish.ts",
     "archive:build": "bun scripts/archive/build.ts",
+    "generate:results": "bun scripts/build-season-results.ts",
     "generate:elevations": "bun scripts/build-elevation-profiles.ts",
+    "generate:circuit-outlines": "bun scripts/build-circuit-outlines.ts",
+    "generate:circuit-maps": "bun scripts/build-circuit-maps.ts",
     "generate:surroundings": "bun scripts/build-circuit-surroundings.ts"
   },
   "dependencies": {

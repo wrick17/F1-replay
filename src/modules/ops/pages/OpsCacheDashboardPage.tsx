@@ -1,160 +1,131 @@
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { buildEventDetailsHref } from "../../../app/routing";
 import type { ArchiveCatalog } from "../../archive/types";
+import { toDayAndTime, toShortDay } from "../../home/components/format";
+import { SitePage, StatusMessage } from "../../shared";
 import {
   ARCHIVE_CATALOG_URL,
   ARCHIVE_WORKFLOW_URL,
-  byNewestSession,
+  type ArchiveSeason,
+  groupBySeason,
   loadArchiveCatalog,
   summarizeArchive,
 } from "../services/opsDashboard.service";
 
-const dateLabel = (value: string | null) => {
-  if (!value) return "Not available";
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : "Not available";
-};
-
-const statusClass = (healthy: boolean, failed: boolean) =>
-  healthy
-    ? "border-emerald-300/40 bg-emerald-500/15 text-emerald-200"
-    : failed
-      ? "border-red-300/40 bg-red-500/15 text-red-200"
-      : "border-zinc-400/30 bg-zinc-600/20 text-zinc-200";
+const Season = ({ season, open }: { season: ArchiveSeason; open: boolean }) => (
+  <details open={open} className="group">
+    <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+      <ChevronRight size={20} aria-hidden="true" className="flex-none group-open:rotate-90" />
+      <h2 className="site-heading mb-0!">{season.year}</h2>
+      <span className="site-muted">{season.sessions.length} sessions</span>
+    </summary>
+    {season.missing.length > 0 && (
+      <ul className="mb-4">
+        {season.missing.map(({ round, meetingName, type }) => (
+          <li key={`${round}-${type}`} className="py-1">
+            {meetingName}, {type}{" "}
+            <span className="ml-2 bg-(--panel) px-2 py-0.5 text-sm">No replay</span>
+          </li>
+        ))}
+      </ul>
+    )}
+    <ul className="mb-6 gap-x-12 lg:columns-2">
+      {season.sessions.map((session) => (
+        <li key={session.sessionKey} className="break-inside-avoid">
+          <a
+            href={buildEventDetailsHref(session.year, session.round, session.type)}
+            className="flex min-h-11 items-center gap-3 px-2 -outline-offset-2! hover:bg-(--hover)"
+          >
+            <span className="site-muted w-6 flex-none">{session.round}</span>
+            <span className="min-w-0 flex-1">
+              {session.meeting.meeting_name}{" "}
+              <span className="site-muted whitespace-nowrap">{session.type}</span>
+            </span>
+            {session.status.car !== "ready" && (
+              <span className="flex-none bg-(--panel) px-2 py-0.5 text-sm">No car telemetry</span>
+            )}
+            <span className="site-muted flex-none max-sm:hidden">
+              {toShortDay(session.session.date_start)}
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className="site-muted flex-none" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  </details>
+);
 
 export const OpsCacheDashboardPage = () => {
   const [catalog, setCatalog] = useState<ArchiveCatalog | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadArchiveCatalog(controller.signal)
-      .then((nextCatalog) => {
-        setCatalog(nextCatalog);
-        setCheckedAt(new Date().toISOString());
-      })
-      .catch((loadError: unknown) => {
-        if (controller.signal.aborted) return;
-        setError(loadError instanceof Error ? loadError.message : "Catalog request failed");
-        setCheckedAt(new Date().toISOString());
+      .then(setCatalog)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
   }, []);
 
-  const inventory = useMemo(() => (catalog ? summarizeArchive(catalog) : null), [catalog]);
-  const sessions = useMemo(
-    () => (catalog ? [...catalog.sessions].sort(byNewestSession) : []),
-    [catalog],
-  );
-  const healthy = Boolean(catalog) && !error;
+  const seasons = useMemo(() => (catalog ? groupBySeason(catalog) : []), [catalog]);
+  const inventory = catalog ? summarizeArchive(catalog) : null;
+  const withoutCar = inventory ? inventory.sessions - inventory.carReady : 0;
 
   return (
-    <main className="min-h-screen px-4 py-5 text-white md:px-8">
-      <header className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 rounded-2xl border border-white/15 bg-black/45 px-5 py-5 backdrop-blur md:flex-row md:items-center md:justify-between">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-300">Operations</p>
-          <h1 className="text-3xl font-semibold">Replay archive</h1>
-          <p className="mt-1 text-sm text-zinc-300">
-            Static schema v2 catalog and published session inventory.
-          </p>
+    <SitePage title="Archive status">
+      <div className="site-page">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <div>
+            <h1 className="site-title">Archive status</h1>
+            <div className="mt-3 min-h-12">
+              {catalog && inventory && (
+                <>
+                  <p>Catalog updated {toDayAndTime(catalog.updatedAt)}</p>
+                  <p className="site-muted">
+                    {inventory.sessions} sessions from {inventory.meetings} race weekends,{" "}
+                    {withoutCar ? `${withoutCar} without car telemetry` : "all with car telemetry"}
+                  </p>
+                </>
+              )}
+              {!catalog && !failed && <span className="site-skeleton h-11 w-72" />}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <a href={ARCHIVE_CATALOG_URL} target="_blank" rel="noreferrer" className="site-button">
+              Open catalog
+            </a>
+            <a href={ARCHIVE_WORKFLOW_URL} target="_blank" rel="noreferrer" className="site-button">
+              Publish on GitHub
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={ARCHIVE_CATALOG_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] hover:bg-white/15"
-          >
-            Open catalog
-          </a>
-          <a
-            href={ARCHIVE_WORKFLOW_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-lg border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-red-100 hover:bg-red-500/30"
-          >
-            Publish on GitHub
-          </a>
-        </div>
-      </header>
-
-      <section className="mx-auto mt-5 grid w-full max-w-[1200px] gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <article className="rounded-xl border border-white/15 bg-black/40 p-4">
-          <p className="text-xs uppercase tracking-[0.14em] text-zinc-400">Catalog health</p>
-          <p
-            className={`mt-2 inline-flex rounded-full border px-2 py-1 text-xs font-semibold ${statusClass(healthy, Boolean(error))}`}
-          >
-            {error ? "Unavailable" : catalog ? "Healthy" : "Checking"}
-          </p>
-        </article>
-        {[
-          ["Sessions", inventory?.sessions],
-          ["Meetings", inventory?.meetings],
-          ["Seasons", inventory?.seasons],
-          ["Car telemetry", inventory ? `${inventory.carReady}/${inventory.sessions}` : undefined],
-        ].map(([label, value]) => (
-          <article key={label} className="rounded-xl border border-white/15 bg-black/40 p-4">
-            <p className="text-xs uppercase tracking-[0.14em] text-zinc-400">{label}</p>
-            <p className="mt-1 text-2xl font-semibold">{value ?? "-"}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="mx-auto mt-5 w-full max-w-[1200px] rounded-2xl border border-white/15 bg-black/40 p-4">
-        <div className="flex flex-col gap-1 text-xs text-zinc-300 sm:flex-row sm:justify-between">
-          <p>Catalog updated: {dateLabel(catalog?.updatedAt ?? null)}</p>
-          <p>Checked: {dateLabel(checkedAt)}</p>
-        </div>
-        {error ? (
-          <p className="mt-3 rounded-lg border border-red-300/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-            {error}
-          </p>
-        ) : null}
-        <p className="mt-3 text-sm text-zinc-300">
-          Publishing runs in the repository workflow. GitHub handles sign-in and repository access.
-        </p>
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-white/15 text-zinc-300">
-                <th className="px-2 py-2">Event</th>
-                <th className="px-2 py-2">Session</th>
-                <th className="px-2 py-2">Session key</th>
-                <th className="px-2 py-2">Replay</th>
-                <th className="px-2 py-2">Car telemetry</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((session) => (
-                <tr key={session.sessionKey} className="border-b border-white/10">
-                  <td className="px-2 py-2">
-                    <p className="font-semibold">
-                      {session.year} R{session.round}
-                    </p>
-                    <p className="text-zinc-300">{session.meeting.meeting_name}</p>
-                  </td>
-                  <td className="px-2 py-2">{session.session.session_name}</td>
-                  <td className="px-2 py-2 text-zinc-300">{session.sessionKey}</td>
-                  <td className="px-2 py-2 text-emerald-200">Ready</td>
-                  <td className="px-2 py-2">
-                    <span
-                      className={
-                        session.status.car === "ready" ? "text-emerald-200" : "text-zinc-400"
-                      }
-                    >
-                      {session.status.car === "ready" ? "Ready" : "Unavailable"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {catalog && sessions.length === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-400">No sessions published yet.</p>
-          ) : null}
-        </div>
-      </section>
-    </main>
+        {failed ? (
+          <StatusMessage title="The catalog could not be loaded" error>
+            <button type="button" className="site-button" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </StatusMessage>
+        ) : catalog ? (
+          seasons.length ? (
+            seasons.map((season, index) => (
+              <Season key={season.year} season={season} open={index === 0} />
+            ))
+          ) : (
+            <StatusMessage title="No sessions are published yet" />
+          )
+        ) : (
+          <div>
+            <output className="sr-only">Loading the catalog</output>
+            {Array.from({ length: 12 }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows never change
+              <span key={index} className="site-skeleton mb-4 h-7" />
+            ))}
+          </div>
+        )}
+      </div>
+    </SitePage>
   );
 };

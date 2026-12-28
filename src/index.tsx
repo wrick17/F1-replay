@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { resolveAppRoute } from "./app/routing";
 import "react-tippy/dist/tippy.css";
 import "./index.css";
+import "./modules/shared/site.css";
+import { SiteLoading } from "./modules/shared";
 
 const container = document.getElementById("root");
 
@@ -36,9 +38,13 @@ createRoot(container).render(
   <React.StrictMode>
     <Suspense
       fallback={
-        <main className="p-8">
-          <output>Loading F1 Replay…</output>
-        </main>
+        route === "replay" ? (
+          <main className="p-8">
+            <output>Loading F1 Replay…</output>
+          </main>
+        ) : (
+          <SiteLoading />
+        )
       }
     >
       {route === "replay" ? (

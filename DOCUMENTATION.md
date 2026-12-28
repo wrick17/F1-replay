@@ -17,19 +17,27 @@ The browser reads published data. It has no archive upload path, publishing toke
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Archived replay library and season context |
-| `/:year/:round/:session` | Session details |
+| `/` | One round of a season over its circuit map; `?year=&round=` selects it |
+| `/:year/:round/:session` | Session results, tyres and lap times |
 | `/:year/:round/:session/replay` | Replay timeline and telemetry |
 | `/replay` | Latest-replay bootstrap and legacy-link redirect |
-| `/ops/cache` | Read-only catalog health and inventory |
+| `/ops/cache` | Read-only archive status and inventory |
 
 The supported archive identities are `year/round/type`, where type comes from the exact OpenF1 `session_name` and is `Qualifying`, `Sprint`, or `Race`. OpenF1's generic `session_type` reports Sprint as Race, so it is not used for this identity. Sprint Qualifying and Sprint Shootout are excluded.
+
+## Pages
+
+The home page shows the selected round's sessions over the circuit's 2D map, a strip of the season's rounds, and the championship standings. Without parameters it selects the latest replay. Choosing a round replaces the history entry, so refresh, sharing and Back from a replay return to it. The season list holds the years with replays, plus the current year once it has a schedule.
+
+The session page shows the classification, a tyre stint chart, lap times, links to the weekend's other sessions and the replay button. **Hide results** is stored in `localStorage`. It hides winners, times and standings on the home page, and results, tyres and lap times on the session page.
+
+The archive status page shows when the catalog was updated, how many sessions it holds, and each season's sessions. It marks sessions without car telemetry, and finished weekends in the catalog that lack Qualifying or Race. It is linked from the footer. The replay page has its own layout and styles.
 
 ## Runtime data flow
 
 The app resolves the archive root through `RSBUILD_ARCHIVE_URL`. The production build defaults it to `https://f1-archive.wrick17worker.workers.dev`.
 
-1. Home, details, and replay routes load and validate `catalog.json`.
+1. Home, details, replay and status routes load and validate `catalog.json`.
 2. The chosen catalog entry identifies one immutable manifest.
 3. The loader validates the manifest hash, size, schema, session identity, and chunk bounds.
 4. Core session data loads once.
@@ -37,6 +45,33 @@ The app resolves the archive root through `RSBUILD_ARCHIVE_URL`. The production 
 6. Car telemetry chunks load only when the manifest has a car section and the user opens telemetry.
 
 The catalog loader keeps a recent last-known catalog in browser storage for ordinary replay resilience. The ops route bypasses that fallback when reporting archive health, so it does not label stale local data as current.
+
+### Season data
+
+The home and session pages also read static JSON from the Pages app:
+
+- `/results/<year>.json`: schedule, podiums and standings for a season
+- `/results/<year>/<round>.json`: full classifications for a weekend
+- `/results/catalog.json`, bundled into the app: the years on offer until the live catalog arrives, and each Jolpica circuit's OpenF1 circuit key
+
+The browser asks Jolpica only for what these files lack, such as the newest results of a running season. Jolpica calls are spaced at least a second apart, cached in session storage for five minutes, and held back after a failure or a rate limit. Tyres, lap times and driver colours come from the session's archive core data.
+
+`bun run generate:results` rebuilds `public/results/` from Jolpica; run it after a season ends. It takes its years from `public/archive/catalog.json`, pauses about 3 seconds between requests, and fails if a session more than a day old has no full podium. `JOLPICA_DIR` keeps the downloaded pages so an interrupted run can resume.
+
+### Circuit assets
+
+`src/modules/home/data/circuitOutlines.json` holds each circuit's track line and the placement of its map picture. `public/circuits/maps/<circuitKey>.webp` is the 2D surroundings without the track, in the replay map's style. Both come from OpenStreetMap data through the surroundings bundles (ODbL).
+
+When a new circuit joins and has an archived race, run these in order:
+
+```sh
+bun run generate:surroundings --circuit <key>  # needs a curated config for the circuit
+bun run generate:circuit-outlines             # reads the public production archive
+bun run generate:circuit-maps                 # needs a Playwright Chromium
+bun run generate:results                      # records the circuit for upcoming rounds
+```
+
+A circuit without a surroundings bundle gets an outline and no map picture. Kuala Lumpur and Madring are in that state.
 
 ## Schema v2 archive
 
@@ -214,7 +249,8 @@ The design aims to fit low-volume operation within available free allowances, bu
 ## Source ownership
 
 - OpenF1 owns session, timing, position, event, radio, weather, and car telemetry source data.
-- Jolpica owns calendar, round, schedule, and standings source data used here.
+- Jolpica owns calendar, round, schedule, result, and standings source data used here.
+- OpenStreetMap contributors own the map data behind the circuit surroundings and maps (ODbL).
 - MultiViewer supplies canonical circuit geometry only through the validated URL described above.
 - The archive publisher owns schema conversion, object hashes, chunk boundaries, availability flags, and catalog `updatedAt`.
 - The Pages app owns presentation and local replay state. It does not own or mutate published telemetry.

@@ -1,142 +1,156 @@
-import { describe, expect, it } from "bun:test";
-import type { ReplayRouteParams } from "app/routing";
-import { resolveReplayEventDetails } from "modules/home/services/eventDetails.service";
-import type {
-  OpenF1Driver,
-  OpenF1Meeting,
-  OpenF1Session,
-  OpenF1Stint,
-} from "modules/replay/types/openf1.types";
-
-const createMeeting = (meeting_key: number, dateStart: string): OpenF1Meeting => ({
-  meeting_key,
-  meeting_name: `Round ${meeting_key}`,
-  meeting_official_name: `Round ${meeting_key} Grand Prix`,
-  year: 2026,
-  country_name: "Australia",
-  circuit_short_name: `Circuit ${meeting_key}`,
-  date_start: dateStart,
-  date_end: dateStart,
+import { afterAll, afterEach, expect, it, spyOn } from "bun:test";
+import {
+  findResult,
+  loadArchiveEventDetails,
+  loadEventDetailsSupplement,
+  type EventProgress,
+} from "modules/home/services/eventDetails.service";
+const original = globalThis.fetch;
+// Advance the request clock so stubbed Jolpica calls do not wait in real time.
+let now = Date.now();
+const clock = spyOn(Date, "now").mockImplementation(() => {
+  now += 1100;
+  return now;
+});
+afterAll(() => clock.mockRestore());
+afterEach(() => {
+  globalThis.fetch = original;
 });
 
-const createSession = (
-  meeting_key: number,
-  session_type: string,
-  date_start: string,
-  date_end: string,
-): OpenF1Session => ({
-  session_key: Number(`${meeting_key}1`),
-  meeting_key,
-  session_name: session_type,
-  session_type,
-  date_start,
-  date_end,
-  year: 2026,
+it("matches accented names, surname-first names and omitted given names", () => {
+  const rows = ["Nico Hülkenberg", "Sergio Pérez", "Guanyu Zhou", "Andrea Kimi Antonelli"].map(
+    (driver) => ({ driver }),
+  );
+  expect(
+    ["Nico HULKENBERG", "Sergio PEREZ", "ZHOU Guanyu", "Kimi ANTONELLI"].map((name) =>
+      findResult(name, rows),
+    ),
+  ).toEqual(rows);
 });
 
-describe("resolveReplayEventDetails", () => {
-  it("returns event details for a replayable session", () => {
-    const route: ReplayRouteParams = { year: 2026, round: 1, sessionType: "Race" };
+it("shows stored results while telemetry is pending without a Jolpica call", async () => {
+  const calls: string[] = [];
+  const controller = new AbortController();
+  globalThis.fetch = (async (url) => {
+    const path = String(url);
+    calls.push(path);
+    if (path.includes("catalog.json")) return new Response(Bun.file("public/archive/catalog.json"));
+    if (path.startsWith("/results/")) return new Response(Bun.file("public" + path));
+    return new Promise<Response>((resolve) =>
+      controller.signal.addEventListener("abort", () => resolve(new Response("", { status: 404 }))),
+    );
+  }) as typeof fetch;
+  const archive = await loadArchiveEventDetails({ year: 2026, round: 17, sessionType: "Sprint" });
+  if (!archive) throw new Error("Expected Singapore");
+  expect(archive.data.circuitKey).toBe(61);
+  const updates: EventProgress[] = [];
+  await loadEventDetailsSupplement(
+    archive,
+    (state) => {
+      updates.push(state);
+      if (!state.resultsLoading) controller.abort();
+    },
+    controller.signal,
+  );
+  expect(updates.at(-1)).toMatchObject({
+    resultsError: null,
+    resultsLoading: false,
+    telemetryLoading: true,
+  });
+  expect(updates.at(-1)?.data.sessionResults).toHaveLength(3);
+  expect(calls.some((url) => url.includes("jolpi.ca"))).toBe(false);
+});
 
-    const details = resolveReplayEventDetails({
-      route,
-      races: [
-        {
-          round: "1",
-          raceName: "Australian Grand Prix",
-          date: "2026-03-08",
-          time: "05:00:00Z",
-          Circuit: {
-            circuitName: "Albert Park",
-            Location: { locality: "Melbourne", country: "Australia" },
+it("distinguishes a selected-session failure from a valid empty result on fallback", async () => {
+  globalThis.fetch = (async (url) => {
+    const path = String(url);
+    if (path.includes("catalog.json")) return new Response(Bun.file("public/archive/catalog.json"));
+    if (path.startsWith("/results/")) return new Response("<html>");
+    if (path.includes("qualifying/"))
+      return Response.json({ MRData: { RaceTable: { Races: [] } } });
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  const archive = await loadArchiveEventDetails({ year: 2024, round: 1, sessionType: "Race" });
+  if (!archive) throw new Error("Expected Bahrain");
+  const updates: EventProgress[] = [];
+  await loadEventDetailsSupplement(
+    archive,
+    (state) => updates.push(state),
+    new AbortController().signal,
+  );
+  expect(updates.at(-1)).toMatchObject({
+    resultsLoading: false,
+    resultsError: "Session results unavailable",
+    telemetryLoading: false,
+  });
+});
+
+it("fetches race results when a missing stored weekend returns HTML with status 200", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url) => {
+    const path = String(url);
+    calls.push(path);
+    if (path.includes("catalog.json")) return new Response(Bun.file("public/archive/catalog.json"));
+    if (path.startsWith("/results/"))
+      return new Response("<html>not found</html>", { status: 200 });
+    if (path.includes("jolpi.ca") && path.includes("/results/"))
+      return Response.json({
+        MRData: {
+          RaceTable: {
+            Races: [
+              {
+                date: "2023-03-05",
+                Results: [
+                  {
+                    position: "1",
+                    Driver: { code: "VER", givenName: "Max", familyName: "Verstappen" },
+                  },
+                ],
+              },
+            ],
           },
         },
-      ],
-      meetings: [createMeeting(101, "2026-03-08T05:00:00Z")],
-      sessions: [
-        createSession(101, "Race", "2026-03-08T05:00:00Z", "2026-03-08T07:00:00Z"),
-      ],
-      now: Date.parse("2026-03-09T00:00:00Z"),
-      sessionResults: [],
-      drivers: [],
-      stints: [],
-      laps: [],
-    });
+      });
+    if (path.includes("jolpi.ca")) return Response.json({ MRData: { RaceTable: { Races: [] } } });
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  const archive = await loadArchiveEventDetails({ year: 2023, round: 1, sessionType: "Race" });
+  if (!archive) throw new Error("Expected Bahrain");
+  const updates: EventProgress[] = [];
+  await loadEventDetailsSupplement(
+    archive,
+    (state) => updates.push(state),
+    new AbortController().signal,
+  );
+  expect(calls.some((path) => path.includes("jolpi.ca") && path.includes("/results/"))).toBe(true);
+  expect(updates.at(-1)?.data.sessionResults[0]?.rows[0]?.driver).toBe("Max Verstappen");
+  expect(updates.at(-1)?.resultsError).toBeNull();
+});
 
-    expect(details?.meetingName).toBe("Australian Grand Prix");
-    expect(details?.circuitName).toBe("Albert Park");
-    expect(details?.locality).toBe("Melbourne");
-    expect(details?.replayHref).toBe("/2026/1/race/replay");
-    expect(details?.weekendSessions.length).toBe(1);
-  });
-
-  it("builds driver and team media URLs for stints and lap metrics", () => {
-    const route: ReplayRouteParams = { year: 2026, round: 1, sessionType: "Race" };
-    const drivers: OpenF1Driver[] = [
-      {
-        driver_number: 63,
-        full_name: "George RUSSELL",
-        name_acronym: "RUS",
-        team_name: "Mercedes",
-        team_colour: "00D2BE",
-        headshot_url: null,
-      },
-    ];
-    const stints: OpenF1Stint[] = [
-      { driver_number: 63, compound: "MEDIUM", lap_start: 1, lap_end: 10 },
-    ];
-
-    const details = resolveReplayEventDetails({
-      route,
-      races: [],
-      meetings: [createMeeting(101, "2026-03-08T05:00:00Z")],
-      sessions: [
-        createSession(101, "Race", "2026-03-08T05:00:00Z", "2026-03-08T07:00:00Z"),
-      ],
-      now: Date.parse("2026-03-09T00:00:00Z"),
-      sessionResults: [],
-      drivers,
-      stints,
-      laps: [
-        {
-          driver_number: 63,
-          lap_number: 1,
-          date_start: "2026-03-08T05:10:00Z",
-          lap_duration: 95.123,
-          is_pit_out_lap: false,
-          duration_sector_1: 31.1,
-          duration_sector_2: 32.2,
-          duration_sector_3: 31.8,
-          i1_speed: 290,
-          i2_speed: 300,
-          st_speed: 310,
+it("uses the live schedule date to recover a renumbered weekend", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url) => {
+    const path = String(url);
+    if (path.includes("catalog.json")) return new Response(Bun.file("public/archive/catalog.json"));
+    if (path.includes("/races/"))
+      return Response.json({
+        MRData: {
+          RaceTable: {
+            Races: [
+              { round: "7", date: "2026-03-08", raceName: "Australia", Circuit: { Location: {} } },
+            ],
+          },
         },
-      ],
-    });
-
-    expect(details?.stints[0]?.driverImageUrl.startsWith("data:image/svg+xml")).toBeTrue();
-    expect(details?.stints[0]?.teamLogoUrl).toContain("mercedes-logo");
-    expect(details?.lapMetrics[0]?.driverImageUrl.startsWith("data:image/svg+xml")).toBeTrue();
-    expect(details?.lapMetrics[0]?.teamLogoUrl).toContain("mercedes-logo");
-  });
-
-  it("returns null when requested session type is unavailable", () => {
-    const route: ReplayRouteParams = { year: 2026, round: 1, sessionType: "Sprint" };
-
-    const details = resolveReplayEventDetails({
-      route,
-      races: [],
-      meetings: [createMeeting(101, "2026-03-08T05:00:00Z")],
-      sessions: [
-        createSession(101, "Race", "2026-03-08T05:00:00Z", "2026-03-08T07:00:00Z"),
-      ],
-      now: Date.parse("2026-03-09T00:00:00Z"),
-      sessionResults: [],
-      drivers: [],
-      stints: [],
-      laps: [],
-    });
-
-    expect(details).toBeNull();
-  });
+      });
+    if (path.includes("jolpi.ca")) {
+      calls.push(path);
+      return Response.json({ MRData: { RaceTable: { Races: [] } } });
+    }
+    return new Response("", { status: 404 });
+  }) as typeof fetch;
+  const archive = await loadArchiveEventDetails({ year: 2026, round: 1, sessionType: "Race" });
+  if (!archive) throw new Error("Missing archive");
+  await loadEventDetailsSupplement(archive, () => {}, new AbortController().signal);
+  expect(calls.some((path) => path.includes("/2026/7/results/"))).toBe(true);
+  expect(calls.every((path) => path.includes("/2026/7/"))).toBe(true);
 });

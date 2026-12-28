@@ -1,482 +1,557 @@
-import { useMemo } from "react";
-import { getEventRouteParams, HOME_PATH } from "../../../app/routing";
+import { type ReactNode, useMemo } from "react";
+import { getEventRouteParams, HOME_PATH, type ReplaySessionType } from "../../../app/routing";
+import { HideResultsSwitch, PlayIcon, SitePage, StatusMessage, TeamChip } from "../../shared";
+import { toDayAndTime, toSurname } from "../components/format";
+import circuitOutlines from "../data/circuitOutlines.json";
+import { useHideResults } from "../hooks/useHideResults";
 import { useReplayEventDetails } from "../hooks/useReplayEventDetails";
-import type { ReplayEventResultRow } from "../types/home.types";
+import { findResult } from "../services/eventDetails.service";
+import type {
+  ReplayEventDetails,
+  ReplayEventLapMetric,
+  ReplayEventResultRow,
+  ReplayEventStintSummary,
+} from "../types/home.types";
+import {
+  formatLap,
+  getException,
+  getGap,
+  parseStints,
+  sortStints,
+  toDisplayName,
+} from "./sessionView";
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const outlines: Record<string, { d: string; viewBox: number[] }> = circuitOutlines;
 
-const shortDateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "2-digit",
-});
-
-const toDateLabel = (value: string) => {
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) {
-    return "TBD";
-  }
-  return dateFormatter.format(parsed);
+const WATCH_LABELS: Record<ReplaySessionType, string> = {
+  Race: "Watch race",
+  Sprint: "Watch sprint",
+  Qualifying: "Watch qualifying",
 };
 
-const toShortDateLabel = (value: string) => {
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) {
-    return "TBD";
-  }
-  return shortDateFormatter.format(parsed);
+const COMPOUNDS: Record<string, { name: string; colour: string; text: string }> = {
+  SOFT: { name: "Soft", colour: "#e10b17", text: "#fff" },
+  MEDIUM: { name: "Medium", colour: "#f5c400", text: "#17130a" },
+  HARD: { name: "Hard", colour: "#e9ebec", text: "#17130a" },
+  INTERMEDIATE: { name: "Intermediate", colour: "#23a83a", text: "#17130a" },
+  WET: { name: "Wet", colour: "#1266d6", text: "#fff" },
 };
+const getCompound = (compound: string) =>
+  COMPOUNDS[compound] ?? { name: "Unknown tyre", colour: "#5b6570", text: "#fff" };
 
-const toLapLabel = (seconds: number | null) => {
-  if (seconds === null || !Number.isFinite(seconds)) {
-    return "-";
-  }
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = seconds - minutes * 60;
-  return `${minutes}:${remainingSeconds.toFixed(3).padStart(6, "0")}`;
-};
-
-const toFixedLabel = (value: number | null, digits = 3) => {
-  if (value === null || !Number.isFinite(value)) {
-    return "-";
-  }
-  return value.toFixed(digits);
-};
-
-const toIntegerLabel = (value: number | null) => {
-  if (value === null || !Number.isFinite(value)) {
-    return "-";
-  }
-  return `${Math.round(value)}`;
-};
-
-const isQualifyingRow = (row: ReplayEventResultRow) =>
-  row.q1 !== null || row.q2 !== null || row.q3 !== null;
-
-const sessionPillClassMap = {
-  Race: "border-red-300/45 bg-red-500/20 text-red-100",
-  Sprint: "border-amber-300/45 bg-amber-500/20 text-amber-100",
-  Qualifying: "border-sky-300/45 bg-sky-500/20 text-sky-100",
-} as const;
-
-const compoundPillClassMap: Record<string, string> = {
-  SOFT: "border-red-300/45 bg-red-500/20 text-red-100",
-  MEDIUM: "border-amber-300/45 bg-amber-500/20 text-amber-100",
-  HARD: "border-zinc-300/45 bg-zinc-500/20 text-zinc-100",
-  INTERMEDIATE: "border-emerald-300/45 bg-emerald-500/20 text-emerald-100",
-  WET: "border-blue-300/45 bg-blue-500/20 text-blue-100",
-};
-
-const BasePill = ({ label, className }: { label: string; className: string }) => (
-  <span
-    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${className}`}
-  >
-    {label}
-  </span>
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mt-12">
+    <h2 className="site-heading">{title}</h2>
+    {children}
+  </section>
 );
 
-const SessionPill = ({ sessionType }: { sessionType: "Race" | "Sprint" | "Qualifying" }) => (
-  <BasePill label={sessionType} className={sessionPillClassMap[sessionType]} />
-);
-
-const StatPill = ({ label }: { label: string }) => (
-  <BasePill label={label} className="border-violet-300/35 bg-violet-500/20 text-violet-100" />
-);
-
-const SubtlePill = ({ label }: { label: string }) => (
-  <BasePill label={label} className="border-white/20 bg-white/5 text-zinc-100" />
-);
-
-const StatusPill = ({ status }: { status: string }) => (
-  <BasePill label={status} className="border-orange-300/35 bg-orange-500/20 text-orange-100" />
-);
-
-const CompoundPill = ({ label }: { label: string }) => {
-  const compound = label.split(":")[0]?.trim().toUpperCase() ?? "";
-  const className =
-    compoundPillClassMap[compound] ?? "border-cyan-300/35 bg-cyan-500/20 text-cyan-100";
-  return <BasePill label={label} className={className} />;
-};
-
-const DriverCell = ({ driver, driverImageUrl }: { driver: string; driverImageUrl: string }) => (
-  <div className="flex items-center gap-2">
-    <img
-      src={driverImageUrl}
-      alt={`${driver} headshot`}
-      loading="lazy"
-      className="h-6 w-6 rounded-full border border-white/20 object-cover"
-    />
-    <span>{driver}</span>
+/** Same height as the table it stands for, so nothing below moves. `row` sets the height of a row. */
+const TableSkeleton = ({ rows, row }: { rows: number; row: string }) => (
+  <div className="pt-8">
+    <output className="sr-only">Loading</output>
+    {Array.from({ length: rows }, (_, index) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows never change
+      <div key={index} className={`flex items-center ${row}`}>
+        <span className="site-skeleton h-6 w-full" />
+      </div>
+    ))}
   </div>
 );
+const RESULT_ROW = "h-10 max-sm:h-13";
 
-const TeamCell = ({ team, teamLogoUrl }: { team: string; teamLogoUrl: string }) => (
-  <div className="flex items-center gap-2">
-    <img
-      src={teamLogoUrl}
-      alt={`${team} logo`}
-      loading="lazy"
-      className="h-5 w-5 rounded-sm border border-white/15 object-contain bg-black/20 p-[1px]"
-    />
-    <span>{team}</span>
-  </div>
+/** Eleven teams race since 2026, ten before. */
+const getDriverCount = (year = 0) => (year >= 2026 ? 22 : 20);
+
+const Driver = ({ name, colour }: { name: string; colour: string }) => {
+  const surname = toSurname({ name });
+  return (
+    <span className="flex items-center gap-2.5 whitespace-nowrap">
+      <TeamChip colour={colour} />
+      <span>
+        {/* A phone has room for the surname only. */}
+        <span className="max-sm:hidden">{name.slice(0, -surname.length)}</span>
+        {surname}
+      </span>
+    </span>
+  );
+};
+
+const DriverCell = ({ row }: { row: ReplayEventResultRow }) => (
+  <td className="max-sm:h-13!">
+    <span className="flex items-center gap-3">
+      <span className="size-8 flex-none overflow-hidden rounded-full bg-(--panel) max-sm:hidden">
+        <img
+          src={row.driverImageUrl}
+          alt=""
+          width={32}
+          height={32}
+          loading="lazy"
+          onError={(event) => {
+            event.currentTarget.style.visibility = "hidden";
+          }}
+        />
+      </span>
+      <span>
+        <Driver name={row.driver} colour={row.colour} />
+        <span className="site-muted block text-sm sm:hidden">{row.team}</span>
+      </span>
+    </span>
+  </td>
 );
+
+const Exception = ({ children }: { children: ReactNode }) => (
+  <span className="inline-block bg-(--panel) px-2 py-0.5 text-sm">{children}</span>
+);
+
+const RaceTable = ({ rows }: { rows: ReplayEventResultRow[] }) => {
+  const winnerLaps = rows[0]?.laps ?? null;
+  return (
+    <table className="site-table">
+      <thead>
+        <tr>
+          <th>
+            <span className="sr-only">Position</span>
+          </th>
+          <th>Driver</th>
+          <th className="max-sm:hidden">Team</th>
+          <th className="num">Start</th>
+          <th className="num max-md:hidden">Gained</th>
+          <th className="num max-sm:hidden">Laps</th>
+          <th className="num">Time</th>
+          <th className="num">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const exception = getException(row);
+          const started = exception !== "Did not start";
+          const gained = !exception && row.grid && row.position ? row.grid - row.position : 0;
+          return (
+            <tr key={row.driver}>
+              <td className="w-9 font-semibold">{row.position}</td>
+              <DriverCell row={row} />
+              <td className="site-muted max-sm:hidden">{row.team}</td>
+              <td className="num">
+                {started && row.grid === 0 ? (
+                  <>
+                    Pit<span className="max-sm:hidden"> lane</span>
+                  </>
+                ) : (
+                  started && row.grid
+                )}
+              </td>
+              <td className="num site-muted max-md:hidden">
+                {gained > 0 ? `+${gained}` : gained < 0 ? `−${-gained}` : ""}
+              </td>
+              <td className="num max-sm:hidden">{row.laps}</td>
+              <td className="num">
+                {exception ? <Exception>{exception}</Exception> : getGap(row, winnerLaps)}
+                {exception && started && (
+                  <span className="site-muted block text-sm sm:hidden">
+                    {row.laps} {row.laps === 1 ? "lap" : "laps"}
+                  </span>
+                )}
+              </td>
+              <td className={row.points ? "num font-semibold" : "num site-muted"}>{row.points}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+};
+
+const QUALIFYING_PARTS = ["q1", "q2", "q3"] as const;
+
+const QualifyingTable = ({ rows }: { rows: ReplayEventResultRow[] }) => (
+  <table className="site-table">
+    <thead>
+      <tr>
+        <th>
+          <span className="sr-only">Position</span>
+        </th>
+        <th>Driver</th>
+        <th className="max-sm:hidden">Team</th>
+        <th className="num">Q1</th>
+        <th className="num">Q2</th>
+        <th className="num">Q3</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => {
+        const lastPart = row.q3 ? "q3" : row.q2 ? "q2" : row.q1 ? "q1" : null;
+        return (
+          <tr key={row.driver}>
+            <td className="w-9 font-semibold">{row.position}</td>
+            <DriverCell row={row} />
+            <td className="site-muted max-sm:hidden">{row.team}</td>
+            {QUALIFYING_PARTS.map((part) => (
+              <td
+                key={part}
+                className={`num max-sm:pl-2! max-sm:text-sm ${part === lastPart ? "font-semibold" : "site-muted"}`}
+              >
+                {row[part] || (part === "q1" && !lastPart ? "No time" : "")}
+              </td>
+            ))}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+);
+
+const TyreChart = ({
+  stints,
+  rows,
+}: {
+  stints: ReplayEventStintSummary[];
+  rows: ReplayEventResultRow[];
+}) => {
+  const drivers = sortStints(stints, rows)
+    .map((stint) => ({
+      ...stint,
+      name: findResult(stint.driver, rows)?.driver ?? toDisplayName(stint.driver),
+      parts: parseStints(stint.stintLabels),
+    }))
+    .filter((driver) => driver.parts.length > 0);
+  const parts = drivers.flatMap((driver) => driver.parts);
+  const lastLap = Math.max(1, ...parts.map((part) => part.to));
+  const step = lastLap > 30 ? 10 : 5;
+  const ticks = Array.from(
+    { length: Math.floor(lastLap / step) },
+    (_, index) => (index + 1) * step,
+  );
+  const used = [...new Set(parts.map((part) => part.compound))].map(getCompound);
+  const percent = (laps: number) => `${(laps / lastLap) * 100}%`;
+  return (
+    <>
+      <ul className="mb-3 flex flex-wrap gap-x-5 max-sm:gap-x-2.5 max-sm:text-sm">
+        {used.map(({ name, colour }) => (
+          <li key={name} className="flex h-6 items-center gap-2">
+            <TeamChip colour={colour} />
+            {name}
+          </li>
+        ))}
+      </ul>
+      <table className="site-table">
+        <thead>
+          <tr>
+            <th>Driver</th>
+            <th className="w-full pr-0!">
+              <span className="sr-only">Stints</span>
+              <span className="relative block h-5" aria-hidden="true">
+                <span className="absolute left-0">Lap</span>
+                {ticks.map((lap) => (
+                  <span
+                    key={lap}
+                    className={`absolute -translate-x-full ${lap % (step * 2) ? "max-sm:hidden" : ""}`}
+                    style={{ left: percent(lap) }}
+                  >
+                    {lap}
+                  </span>
+                ))}
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {drivers.map((driver) => (
+            <tr key={driver.driverNumber}>
+              <td className="h-9!">
+                <Driver name={driver.name} colour={driver.colour} />
+              </td>
+              <td className="h-9! pr-0!">
+                <span className="sr-only">
+                  {driver.parts
+                    .map(
+                      ({ compound, from, to }) =>
+                        `${getCompound(compound).name}, laps ${from} to ${to}`,
+                    )
+                    .join("; ")}
+                </span>
+                <span className="relative block h-6" aria-hidden="true">
+                  {driver.parts.map(({ compound, from, to }) => {
+                    const { name, colour, text } = getCompound(compound);
+                    const laps = to - from + 1;
+                    const share = laps / lastLap;
+                    return (
+                      <span
+                        key={from}
+                        title={`${name}, laps ${from} to ${to}`}
+                        className="absolute inset-y-0 overflow-hidden border-r-2 border-(--night) pl-1.5 text-sm leading-6 font-semibold"
+                        style={{
+                          left: percent(from - 1),
+                          width: percent(laps),
+                          background: colour,
+                          color: text,
+                        }}
+                      >
+                        {share > 0.07 ? laps : ""}
+                      </span>
+                    );
+                  })}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+};
+
+const LapTable = ({
+  metrics,
+  rows,
+  averages,
+}: {
+  metrics: ReplayEventLapMetric[];
+  rows: ReplayEventResultRow[];
+  averages: boolean;
+}) => {
+  const fastestFirst = metrics
+    .filter((metric) => metric.bestLapSeconds !== null)
+    .sort((a, b) => (a.bestLapSeconds ?? 0) - (b.bestLapSeconds ?? 0));
+  const speed = (value: number | null) => (value === null ? "" : Math.round(value));
+  return (
+    <div className={averages ? "site-scroll" : "site-scroll max-w-xl"}>
+      <table className="site-table">
+        <thead>
+          <tr>
+            <th className="sticky left-0 bg-(--night)">Driver</th>
+            <th className="num">Best lap</th>
+            {averages && (
+              <>
+                <th className="num">Average lap</th>
+                <th className="num">Avg. sector 1</th>
+                <th className="num">Avg. sector 2</th>
+                <th className="num">Avg. sector 3</th>
+                <th className="num">Average speed, km/h</th>
+              </>
+            )}
+            <th className="num">Top speed, km/h</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fastestFirst.map((metric) => (
+            <tr key={metric.driverNumber}>
+              <td className="sticky left-0 bg-(--night)">
+                <Driver
+                  name={findResult(metric.driver, rows)?.driver ?? toDisplayName(metric.driver)}
+                  colour={metric.colour}
+                />
+              </td>
+              <td className="num font-semibold">{formatLap(metric.bestLapSeconds)}</td>
+              {averages && (
+                <>
+                  <td className="num">{formatLap(metric.averageLapSeconds)}</td>
+                  <td className="num site-muted">{metric.averageSector1Seconds?.toFixed(3)}</td>
+                  <td className="num site-muted">{metric.averageSector2Seconds?.toFixed(3)}</td>
+                  <td className="num site-muted">{metric.averageSector3Seconds?.toFixed(3)}</td>
+                  <td className="num">{speed(metric.averageSpeedKph)}</td>
+                </>
+              )}
+              <td className="num">{speed(metric.peakSpeedKph)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const CircuitOutline = ({ circuitKey }: { circuitKey: number | null }) => {
+  const outline = outlines[String(circuitKey)];
+  if (!outline) return null;
+  return (
+    <svg
+      viewBox={outline.viewBox.join(" ")}
+      className="h-44 w-80 flex-none overflow-visible max-md:hidden"
+      aria-hidden="true"
+    >
+      <path
+        d={outline.d}
+        fill="none"
+        stroke="var(--mute)"
+        strokeWidth={4}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+};
+
+const ReloadButton = () => (
+  <button type="button" className="site-button" onClick={() => window.location.reload()}>
+    Try again
+  </button>
+);
+
+const SessionResults = ({
+  data,
+  resultsLoading,
+  resultsError,
+  telemetryLoading,
+}: {
+  data: ReplayEventDetails;
+  resultsLoading: boolean;
+  resultsError: string | null;
+  telemetryLoading: boolean;
+}) => {
+  const rows =
+    data.sessionResults.find((result) => result.sessionType === data.sessionType)?.rows ?? [];
+  const driverCount = rows.length || data.lapMetrics.length || getDriverCount(data.year);
+  const loading = resultsLoading || telemetryLoading;
+  return (
+    <>
+      <Section title="Results">
+        {resultsLoading ? (
+          <TableSkeleton rows={driverCount} row={RESULT_ROW} />
+        ) : rows.length ? (
+          data.sessionType === "Qualifying" ? (
+            <QualifyingTable rows={rows} />
+          ) : (
+            <RaceTable rows={rows} />
+          )
+        ) : resultsError ? (
+          <StatusMessage title="The results could not be loaded" error>
+            <ReloadButton />
+          </StatusMessage>
+        ) : (
+          <p className="site-muted">The results are not published yet.</p>
+        )}
+      </Section>
+      {/* Both follow the result order and names, so they wait for the results. */}
+      {!loading && !data.stints.length && !data.lapMetrics.length && (
+        <Section title="Tyres and lap times">
+          <StatusMessage title="No tyre or lap data could be loaded">
+            <ReloadButton />
+          </StatusMessage>
+        </Section>
+      )}
+      {(loading || data.stints.length > 0) && (
+        <Section title="Tyres">
+          {loading ? (
+            <div className="pt-9">
+              <TableSkeleton rows={driverCount} row="h-9" />
+            </div>
+          ) : (
+            <TyreChart stints={data.stints} rows={rows} />
+          )}
+        </Section>
+      )}
+      {(loading || data.lapMetrics.length > 0) && (
+        <Section title="Lap times">
+          {loading ? (
+            <TableSkeleton rows={driverCount} row="h-10" />
+          ) : (
+            <LapTable
+              metrics={data.lapMetrics}
+              rows={rows}
+              // Slow laps in and out of the pits make qualifying averages meaningless.
+              averages={data.sessionType !== "Qualifying"}
+            />
+          )}
+        </Section>
+      )}
+    </>
+  );
+};
 
 export const EventDetailsPage = () => {
   const route = useMemo(() => getEventRouteParams(window.location.pathname), []);
-  const { data, loading, error } = useReplayEventDetails(route);
+  const { data, loading, error, ...progress } = useReplayEventDetails(route);
+  const [hideResults, setHideResults] = useHideResults();
+  const homeHref = route ? `${HOME_PATH}?year=${route.year}` : HOME_PATH;
+  const allRaces = (
+    <a href={data ? `${homeHref}&round=${data.round}` : homeHref} className="site-link">
+      All races
+    </a>
+  );
+
+  if (!data && !loading) {
+    const missing = !error || /not found|invalid/i.test(error);
+    return (
+      <SitePage title={missing ? "No replay" : "Session"} headerStart={!missing && allRaces}>
+        <div className="site-page">
+          {missing ? (
+            <StatusMessage title="There is no replay of this session">
+              <a href={homeHref} className="site-button">
+                Choose another race
+              </a>
+            </StatusMessage>
+          ) : (
+            <StatusMessage title="This session could not be loaded" error>
+              <ReloadButton />
+            </StatusMessage>
+          )}
+        </div>
+      </SitePage>
+    );
+  }
 
   return (
-    <main className="home-shell min-h-screen px-4 pb-16 pt-6 text-white md:px-8">
-      <div className="mx-auto w-full max-w-350 rounded-2xl border border-white/15 bg-black/35 p-5 backdrop-blur">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <a
-            href={HOME_PATH}
-            className="inline-flex items-center rounded-md border border-white/30 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-100 transition hover:bg-white/10"
-          >
-            Back Home
-          </a>
-          <a
-            href={`${HOME_PATH}#replay-races`}
-            className="inline-flex items-center rounded-md border border-white/20 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-300 transition hover:bg-white/10"
-          >
-            Replay Races
-          </a>
+    <SitePage
+      title={data ? `${data.meetingName} ${data.year}, ${data.sessionType}` : "Session"}
+      headerStart={allRaces}
+    >
+      <div className="site-page">
+        <div className="flex min-h-44 items-center justify-between gap-10">
+          {data ? (
+            <div>
+              <h1 className="site-title">{data.meetingName}</h1>
+              <p className="mt-3">
+                {data.circuitName}
+                {data.locality && !data.circuitName.includes(data.locality) && `, ${data.locality}`}
+              </p>
+              <p className="site-muted">
+                Round {data.round}, {toDayAndTime(data.startTime)}
+              </p>
+              <a href={data.replayHref} className="site-button site-button-main mt-5">
+                <PlayIcon />
+                {WATCH_LABELS[data.sessionType]}
+              </a>
+            </div>
+          ) : (
+            <div className="w-full">
+              <span className="site-skeleton h-[clamp(35px,4.7vw,61px)] w-4/5 max-w-xl" />
+              <span className="site-skeleton mt-4 h-[42.6px] w-64" />
+              <span className="site-skeleton mt-5 h-[60px] w-44" />
+            </div>
+          )}
+          <CircuitOutline circuitKey={data?.circuitKey ?? null} />
         </div>
 
-        {loading && (
-          <output className="mt-6 rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-sm text-zinc-200">
-            Loading event details...
-          </output>
-        )}
+        <div className="mt-8 flex min-h-11 items-center justify-between gap-x-4">
+          {data ? (
+            <nav className="site-tabs" aria-label="Sessions">
+              {data.weekendSessions.map((session) => (
+                <a
+                  key={session.id}
+                  href={session.detailsHref}
+                  aria-current={session.sessionType === data.sessionType ? "page" : undefined}
+                >
+                  {session.sessionType}
+                </a>
+              ))}
+            </nav>
+          ) : (
+            <span />
+          )}
+          <HideResultsSwitch hidden={hideResults} onChange={setHideResults} />
+        </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-6 rounded-xl border border-red-400/30 bg-red-900/25 px-4 py-3 text-sm text-red-100"
-          >
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && data && (
-          <div className="mt-6 space-y-5">
-            <section className="rounded-xl border border-red-300/20 bg-gradient-to-br from-red-950/50 via-black/70 to-black/80 p-5">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-300">
-                    Event Details
-                  </p>
-                  <h1 className="mt-2 text-3xl font-bold text-white">{data.meetingName}</h1>
-                  {data.officialMeetingName && (
-                    <p className="mt-1 text-sm text-zinc-300">{data.officialMeetingName}</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <a
-                    href={data.replayHref}
-                    className="inline-flex items-center rounded-md border border-red-300/50 bg-red-500/20 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-red-100 transition hover:bg-red-500/30"
-                  >
-                    Watch Replay
-                  </a>
-                </div>
-              </div>
-
-              <dl className="mt-5 grid gap-3 text-sm text-zinc-200 md:grid-cols-4">
-                <div className="rounded-lg border border-white/10 bg-black/35 px-3 py-2">
-                  <dt className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">Round</dt>
-                  <dd className="mt-1 font-semibold text-white">{data.round}</dd>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-black/35 px-3 py-2">
-                  <dt className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">Session</dt>
-                  <dd className="mt-1">
-                    <SessionPill sessionType={data.sessionType} />
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-black/35 px-3 py-2">
-                  <dt className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">Circuit</dt>
-                  <dd className="mt-1 font-semibold text-white">{data.circuitName}</dd>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-black/35 px-3 py-2">
-                  <dt className="text-[11px] uppercase tracking-[0.12em] text-zinc-400">
-                    Location
-                  </dt>
-                  <dd className="mt-1 font-semibold text-white">
-                    {data.locality ? `${data.locality}, ${data.country}` : data.country}
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="rounded-xl border border-white/15 bg-black/30 p-4">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-200">
-                Weekend Sessions
-              </h2>
-              <div className="mt-3 overflow-auto">
-                <table className="w-full border-collapse text-left text-[12px]">
-                  <thead>
-                    <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                      <th className="px-3 py-2">Type</th>
-                      <th className="px-3 py-2">Start</th>
-                      <th className="px-3 py-2">End</th>
-                      <th className="px-3 py-2 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.weekendSessions.map((session) => (
-                      <tr key={session.id} className="border-b border-white/5 text-zinc-200">
-                        <td className="px-3 py-2 font-semibold text-white">
-                          <SessionPill sessionType={session.sessionType} />
-                        </td>
-                        <td className="px-3 py-2">{toDateLabel(session.startTime)}</td>
-                        <td className="px-3 py-2">{toDateLabel(session.endTime)}</td>
-                        <td className="px-3 py-2 text-right">
-                          <div className="inline-flex gap-2">
-                            <a
-                              href={session.detailsHref}
-                              className="rounded border border-white/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-100 transition hover:bg-white/10"
-                            >
-                              Details
-                            </a>
-                            <a
-                              href={session.replayHref}
-                              className="rounded border border-red-300/40 bg-red-500/20 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-red-100 transition hover:bg-red-500/30"
-                            >
-                              Replay
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-white/15 bg-black/30 p-4">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-200">
-                Sessions Analysis
-              </h2>
-              <div className="mt-4 space-y-4">
-                {data.sessionResults.map((section) => {
-                  const qualifying = section.rows.some(isQualifyingRow);
-                  return (
-                    <article
-                      key={section.sessionType}
-                      className="rounded-lg border border-white/10 bg-black/35 p-3"
-                    >
-                      <h3 className="text-sm font-semibold text-white">{section.title}</h3>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <SessionPill sessionType={section.sessionType} />
-                        <SubtlePill label={`${section.rows.length} rows`} />
-                      </div>
-                      <div className="mt-2 overflow-auto">
-                        <table className="w-full border-collapse text-left text-[12px]">
-                          <thead>
-                            <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                              <th className="px-2 py-2">Pos</th>
-                              <th className="px-2 py-2">Driver</th>
-                              <th className="px-2 py-2">Team</th>
-                              {qualifying ? (
-                                <>
-                                  <th className="px-2 py-2">Q1</th>
-                                  <th className="px-2 py-2">Q2</th>
-                                  <th className="px-2 py-2">Q3</th>
-                                </>
-                              ) : (
-                                <>
-                                  <th className="px-2 py-2">Start</th>
-                                  <th className="px-2 py-2">Pts</th>
-                                  <th className="px-2 py-2">Laps</th>
-                                  <th className="px-2 py-2">Time / Status</th>
-                                </>
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {section.rows.map((row, index) => (
-                              <tr
-                                key={`${section.sessionType}-${row.driver}-${index}`}
-                                className="border-b border-white/5 text-zinc-200"
-                              >
-                                <td className="px-2 py-2 font-semibold text-white">
-                                  {row.position !== null ? (
-                                    <StatPill label={`P${row.position}`} />
-                                  ) : (
-                                    "-"
-                                  )}
-                                </td>
-                                <td className="px-2 py-2">
-                                  <DriverCell
-                                    driver={row.driver}
-                                    driverImageUrl={row.driverImageUrl}
-                                  />
-                                </td>
-                                <td className="px-2 py-2">
-                                  <TeamCell team={row.team} teamLogoUrl={row.teamLogoUrl} />
-                                </td>
-                                {qualifying ? (
-                                  <>
-                                    <td className="px-2 py-2">{row.q1 ?? "-"}</td>
-                                    <td className="px-2 py-2">{row.q2 ?? "-"}</td>
-                                    <td className="px-2 py-2">{row.q3 ?? "-"}</td>
-                                  </>
-                                ) : (
-                                  <>
-                                    <td className="px-2 py-2">{row.grid ?? "-"}</td>
-                                    <td className="px-2 py-2">{row.points ?? "-"}</td>
-                                    <td className="px-2 py-2">
-                                      {row.laps !== null ? (
-                                        <SubtlePill label={`${row.laps} laps`} />
-                                      ) : (
-                                        "-"
-                                      )}
-                                    </td>
-                                    <td className="px-2 py-2">
-                                      {row.time ? (
-                                        row.time
-                                      ) : row.status ? (
-                                        <StatusPill status={row.status} />
-                                      ) : (
-                                        "-"
-                                      )}
-                                    </td>
-                                  </>
-                                )}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </article>
-                  );
-                })}
-                {!data.sessionResults.length && (
-                  <p className="text-sm text-zinc-300">
-                    No session result data available for this event.
-                  </p>
-                )}
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-white/15 bg-black/30 p-4">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-200">
-                Stints
-              </h2>
-              <div className="mt-3 overflow-auto">
-                <table className="w-full border-collapse text-left text-[12px]">
-                  <thead>
-                    <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                      <th className="px-2 py-2">Driver</th>
-                      <th className="px-2 py-2">Team</th>
-                      <th className="px-2 py-2">Stints</th>
-                      <th className="px-2 py-2 whitespace-nowrap">
-                        <span className="sm:hidden">Laps</span>
-                        <span className="hidden sm:inline">Total Laps</span>
-                      </th>
-                      <th className="px-2 py-2">Compounds / Ranges</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.stints.map((stint) => (
-                      <tr
-                        key={stint.driverNumber}
-                        className="border-b border-white/5 text-zinc-200"
-                      >
-                        <td className="px-2 py-2 font-semibold text-white">
-                          <DriverCell driver={stint.driver} driverImageUrl={stint.driverImageUrl} />
-                        </td>
-                        <td className="px-2 py-2">
-                          <TeamCell team={stint.team} teamLogoUrl={stint.teamLogoUrl} />
-                        </td>
-                        <td className="px-2 py-2">
-                          <span className="font-semibold text-white">{stint.stintCount}</span>
-                        </td>
-                        <td className="px-2 py-2">
-                          <span className="font-semibold text-white">{stint.totalLaps}</span>
-                        </td>
-                        <td className="px-2 py-2">
-                          <div className="flex flex-wrap gap-1.5">
-                            {stint.stintLabels.map((label) => (
-                              <CompoundPill key={`${stint.driverNumber}-${label}`} label={label} />
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {data.stints.length === 0 && (
-                  <p className="py-3 text-sm text-zinc-300">No stint data available.</p>
-                )}
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-white/15 bg-black/30 p-4">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.18em] text-zinc-200">
-                Lap & Sector Metrics
-              </h2>
-              <div className="mt-3 overflow-auto">
-                <table className="w-full border-collapse text-left text-[12px]">
-                  <thead>
-                    <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                      <th className="px-2 py-2">Driver</th>
-                      <th className="px-2 py-2">Team</th>
-                      <th className="px-2 py-2">Avg Lap</th>
-                      <th className="px-2 py-2">Best Lap</th>
-                      <th className="px-2 py-2">S1 Avg</th>
-                      <th className="px-2 py-2">S2 Avg</th>
-                      <th className="px-2 py-2">S3 Avg</th>
-                      <th className="px-2 py-2">Avg Speed</th>
-                      <th className="px-2 py-2">Peak Speed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.lapMetrics.map((metric) => (
-                      <tr
-                        key={metric.driverNumber}
-                        className="border-b border-white/5 text-zinc-200"
-                      >
-                        <td className="px-2 py-2 font-semibold text-white">
-                          <DriverCell
-                            driver={metric.driver}
-                            driverImageUrl={metric.driverImageUrl}
-                          />
-                        </td>
-                        <td className="px-2 py-2">
-                          <TeamCell team={metric.team} teamLogoUrl={metric.teamLogoUrl} />
-                        </td>
-                        <td className="px-2 py-2">{toLapLabel(metric.averageLapSeconds)}</td>
-                        <td className="px-2 py-2">{toLapLabel(metric.bestLapSeconds)}</td>
-                        <td className="px-2 py-2">{toFixedLabel(metric.averageSector1Seconds)}</td>
-                        <td className="px-2 py-2">{toFixedLabel(metric.averageSector2Seconds)}</td>
-                        <td className="px-2 py-2">{toFixedLabel(metric.averageSector3Seconds)}</td>
-                        <td className="px-2 py-2">
-                          <SubtlePill label={`${toIntegerLabel(metric.averageSpeedKph)} km/h`} />
-                        </td>
-                        <td className="px-2 py-2">
-                          <StatPill label={`${toIntegerLabel(metric.peakSpeedKph)} km/h`} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {data.lapMetrics.length === 0 && (
-                  <p className="py-3 text-sm text-zinc-300">No lap metrics available.</p>
-                )}
-              </div>
-            </section>
-
-            <p className="text-xs text-zinc-400">
-              Reference date: {toShortDateLabel(data.startTime)}
-            </p>
-          </div>
+        {hideResults ? (
+          <p className="site-muted mt-8">Results, tyres and lap times are hidden.</p>
+        ) : data ? (
+          <SessionResults data={data} {...progress} />
+        ) : (
+          <Section title="Results">
+            <TableSkeleton rows={getDriverCount(route?.year)} row={RESULT_ROW} />
+          </Section>
         )}
       </div>
-    </main>
+    </SitePage>
   );
 };

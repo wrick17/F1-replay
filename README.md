@@ -1,6 +1,6 @@
 # F1 Replay
 
-F1 Replay is a React and Rsbuild app for browsing completed Formula 1 sessions and replaying archived timing, position, event, and optional car telemetry data.
+F1 Replay is a React and Rsbuild app for browsing Formula 1 seasons and replaying archived timing, position, event, and optional car telemetry data.
 
 Production replay data is a static schema v2 archive at `https://f1-archive.wrick17worker.workers.dev/catalog.json`. The read-only `workers/f1-archive` Worker serves it from the `f1-archive` R2 bucket. The browser does not build or upload archives.
 
@@ -8,13 +8,35 @@ GitHub Actions handles scheduled publishing. The legacy Cloudflare warmer's cron
 
 ## Routes
 
-- `/` lists archived replays and season context.
-- `/:year/:round/:session` shows session details.
+- `/` shows one round of a season over its circuit. `/?year=2026&round=17` selects the round.
+- `/:year/:round/:session` shows a session's results, tyres and lap times.
 - `/:year/:round/:session/replay` opens the replay.
 - `/replay` keeps old links working and resolves the latest archived replay.
-- `/ops/cache` shows catalog health and inventory, with a link to the authenticated GitHub publishing workflow.
+- `/ops/cache` is the archive status page: catalog update time, the sessions of each season, missing replays, and a link to the authenticated GitHub publishing workflow.
 
 Supported replay choices are `Qualifying`, `Sprint`, and `Race`. The publisher uses the exact OpenF1 `session_name`: a Sprint also has the generic `session_type` of Race. Sprint Qualifying is outside these three choices. Empty cancelled sessions and invalid legacy payloads are quarantined during import.
+
+## Home and session pages
+
+The home page shows one round at a time over the circuit's 2D map, with a strip of the season's rounds below. Without parameters it selects the latest replay. **Watch race** starts it, and each archived round in the strip has its own play button. Winners and standings are shown by default. **Hide results**, which the browser remembers, hides winners, qualifying times and standings on the home page, and results, tyres and lap times on the session page.
+
+## Season and circuit data
+
+The catalog says which sessions have replays. Schedules, podiums, standings and classifications are stored in `public/results/`, and the browser asks Jolpica only for what is missing there. Tyres and lap times come from the archive.
+
+| Command | Writes | Run it |
+|---|---|---|
+| `bun run generate:results` | `public/results/` | after a season ends |
+| `bun run generate:circuit-outlines` | `src/modules/home/data/circuitOutlines.json` | when a new circuit joins |
+| `bun run generate:circuit-maps` | `public/circuits/maps/` | when a new circuit joins, after the outlines |
+
+- The results command reads the years and circuits from `public/archive/catalog.json` and pauses about 3 seconds between Jolpica requests. Set `JOLPICA_DIR` to resume an interrupted run; use a fresh directory to refresh a running season.
+- The outline command reads the public production archive, so a new circuit needs an archived race first.
+- A map needs the circuit's surroundings bundle (`public/circuits/<key>.json`, see below), so build that before the outlines. Kuala Lumpur and Madring have no bundle and so no map picture.
+- The map command needs a Playwright Chromium.
+- After adding a circuit, run the results command too, so upcoming rounds there find it.
+
+The maps are drawn from OpenStreetMap data (ODbL); see `public/circuits/maps/LICENSE.md`. The pages use the self-hosted Saira font (OFL, `public/fonts/`).
 
 ## Development
 
@@ -143,5 +165,6 @@ This design reduces Worker and D1 activity, but it does not promise zero cost or
 ## Data sources
 
 - [OpenF1](https://openf1.org/) supplies replay and car telemetry data.
-- [Jolpica](https://api.jolpi.ca/ergast/f1/) supplies official rounds, schedules, and standings.
+- [Jolpica](https://api.jolpi.ca/ergast/f1/) supplies official rounds, schedules, results, and standings.
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors supply the circuit surroundings and maps (ODbL).
 - Validated [MultiViewer circuit data](https://api.multiviewer.app/) supplies canonical geometry when the meeting provides the exact expected circuit URL. The publisher falls back to geometry derived from replay locations.

@@ -1,42 +1,42 @@
 export type ReplaySessionType = "Qualifying" | "Sprint" | "Race";
 
-export type ReplayAvailability = {
-  available: boolean;
-  sessionType: ReplaySessionType | null;
-  detailsHref: string | null;
-  replayHref: string | null;
-};
-
 export type HomeRaceStatus = "completed" | "upcoming" | "live";
 
-export type HomeRaceCard = {
-  id: string;
+export type PodiumEntry = {
+  code: string;
+  name: string;
+  team: string;
+  colour: string;
+  time: string;
+};
+
+export type SeasonSession = {
+  type: ReplaySessionType;
+  startTime: string;
+  detailsHref: string | null;
+  replayHref: string | null;
+  podium: PodiumEntry[] | null;
+};
+
+export type SeasonRound = {
   year: number;
   round: number;
+  name: string;
   meetingName: string;
   circuitName: string;
   locality: string;
   country: string;
+  circuitKey: number | null;
   startTime: string;
   status: HomeRaceStatus;
-  replay: ReplayAvailability;
+  sessions: SeasonSession[];
 };
 
-export type ReplaySessionCard = {
-  id: string;
+export type Season = {
   year: number;
-  round: number;
-  meetingName: string;
-  circuitName: string;
-  startTime: string;
-  sessionType: ReplaySessionType;
-  detailsHref: string;
-  replayHref: string;
-};
-
-export type ReplaySessionYearGroup = {
-  year: number;
-  sessions: ReplaySessionCard[];
+  rounds: SeasonRound[];
+  latestReplayRound: number | null;
+  next: { round: number; type: ReplaySessionType; startTime: string } | null;
 };
 
 export type StandingsEntry = {
@@ -47,7 +47,7 @@ export type StandingsEntry = {
   name: string;
   shortName: string;
   team: string;
-  imageUrl: string;
+  colour: string;
   teamLogoUrl: string;
 };
 
@@ -57,37 +57,14 @@ export type ConstructorStandingsEntry = {
   points: number;
   wins: number;
   name: string;
+  colour: string;
   logoUrl: string;
-};
-
-export type NewsItem = {
-  id: string;
-  title: string;
-  url: string;
-  publishedAt: string;
-  source: string;
-  summary: string;
-};
-
-export type HomeDashboardData = {
-  year: number;
-  cards: HomeRaceCard[];
-  completedCards: HomeRaceCard[];
-  upcomingCards: HomeRaceCard[];
-  nextRace: HomeRaceCard | null;
-  latestReplayRace: HomeRaceCard | null;
-  replaySessionsByYear: ReplaySessionYearGroup[];
-  totalReplaySessions: number;
-  standingsContextLabel: string | null;
-  driverStandings: StandingsEntry[];
-  constructorStandings: ConstructorStandingsEntry[];
-  news: NewsItem[];
-  warnings: string[];
 };
 
 export type ReplayEventDetails = {
   year: number;
   round: number;
+  circuitKey: number | null;
   meetingKey: number;
   sessionKey: number;
   meetingName: string;
@@ -124,6 +101,7 @@ export type ReplayEventSessionResult = {
 export type ReplayEventResultRow = {
   position: number | null;
   driver: string;
+  colour: string;
   driverImageUrl: string;
   team: string;
   teamLogoUrl: string;
@@ -140,6 +118,7 @@ export type ReplayEventResultRow = {
 export type ReplayEventStintSummary = {
   driverNumber: number;
   driver: string;
+  colour: string;
   driverImageUrl: string;
   acronym: string;
   team: string;
@@ -152,6 +131,7 @@ export type ReplayEventStintSummary = {
 export type ReplayEventLapMetric = {
   driverNumber: number;
   driver: string;
+  colour: string;
   driverImageUrl: string;
   acronym: string;
   team: string;

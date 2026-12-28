@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { ArchiveCatalog, ArchiveCatalogSession } from "modules/archive/types";
 import {
   byNewestSession,
+  groupBySeason,
   summarizeArchive,
 } from "modules/ops/services/opsDashboard.service";
 
@@ -59,6 +60,15 @@ describe("ops archive dashboard", () => {
       sessions: 3,
       carReady: 2,
     });
+  });
+
+  it("groups newest seasons and flags missing sessions only after a weekend ends", () => {
+    const older = makeSession({ year: 2025, round: 1 });
+    const future = makeSession({ round: 4, meeting: { ...makeSession().meeting, date_end: "2027-01-01T00:00:00Z" } });
+    const catalog: ArchiveCatalog = { schemaVersion: 2, updatedAt: "2026-04-01T00:00:00Z", sessions: [older, future, makeSession()] };
+    const groups = groupBySeason(catalog, Date.parse("2026-04-01T00:00:00Z"));
+    expect(groups.map((group) => group.year)).toEqual([2026, 2025]);
+    expect(groups[0].missing).toEqual([{ round: 3, meetingName: "Japanese Grand Prix", type: "Qualifying" }]);
   });
 
   it("orders the newest season, round, and session first", () => {
