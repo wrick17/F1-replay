@@ -39,6 +39,7 @@ type MarkerRowProps = {
   onMarkerLeave: () => void;
 };
 
+// Hundreds of marks: a transform or opacity on each one halves the frame rate of a phone.
 const MarkerRow = memo(
   ({
     events,
@@ -56,11 +57,8 @@ const MarkerRow = memo(
           <button
             type="button"
             key={`${event.type}-${event.timestampMs}-${index}`}
-            className="absolute bottom-0 w-[3px] cursor-pointer border-none bg-transparent p-0 pb-0 pt-4"
-            style={{
-              left: `${left}%`,
-              transform: "translateX(-50%)",
-            }}
+            className="absolute bottom-0 -ml-[1.5px] w-[3px] cursor-pointer border-none bg-transparent p-0 pb-0 pt-4"
+            style={{ left: `${left}%` }}
             onClick={() => onMarkerClick?.(event.timestampMs)}
             onMouseEnter={(e) => onMarkerEnter(event, e.currentTarget)}
             onMouseLeave={onMarkerLeave}
@@ -68,10 +66,7 @@ const MarkerRow = memo(
             onBlur={onMarkerLeave}
             aria-label={`${event.label} event`}
           >
-            <span
-              className="block h-3 w-[3px] rounded-sm"
-              style={{ backgroundColor: event.color, opacity: 0.8 }}
-            />
+            <span className="block h-3 w-[3px]" style={{ backgroundColor: event.color }} />
           </button>
         );
       })}
@@ -400,16 +395,13 @@ export const TimelineSlider = ({
 
   // Track bar shared between both modes
   const trackBar = (
-    <div
-      ref={trackRef}
-      className="group relative h-2 cursor-pointer rounded-full bg-white/10 focus-within:ring-2 focus-within:ring-[#E10600]/70"
-    >
+    <div ref={trackRef} className="replay-slider">
       <div
-        className="absolute inset-y-0 left-0 rounded-full bg-[#E10600]"
-        style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
+        className="replay-slider-done"
+        style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress / 100))})` }}
       />
       <div
-        className="absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md transition-[height,width] duration-150 group-hover:h-5 group-hover:w-2"
+        className="replay-slider-handle"
         style={{ left: `${Math.min(100, Math.max(0, progress))}%` }}
       />
       <input
@@ -420,7 +412,6 @@ export const TimelineSlider = ({
         value={rangeValue}
         aria-label="Replay timeline"
         aria-valuetext={`${formatTime(rangeValue - startTimeMs)} of ${formatTime(endTimeMs - startTimeMs)}`}
-        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
         onChange={handleRangeChange}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -454,17 +445,17 @@ export const TimelineSlider = ({
         </div>
       )}
 
-      {/* Hover/auto popup — rendered via portal to escape backdrop-filter containing block */}
+      {/* Hover/auto popup — rendered via portal, outside the clipped controls */}
       {displayedEvent &&
         displayedPos &&
         createPortal(
           <div
             role="tooltip"
-            className="fixed z-9999"
+            className="replay-popup"
             style={{
-              left: displayedPos.x,
+              // Half its width, so that it stays on the screen.
+              left: Math.max(128, Math.min(window.innerWidth - 128, displayedPos.x)),
               top: displayedPos.y - 8,
-              transform: "translate(-50%, -100%)",
             }}
             onMouseEnter={handlePopupEnter}
             onMouseLeave={handlePopupLeave}
@@ -474,10 +465,6 @@ export const TimelineSlider = ({
                 radio={displayedEvent.data as TimedSample<OpenF1TeamRadio>}
                 drivers={drivers}
                 startTimeMs={startTimeMs}
-                isPlaying={isRadioPlaying}
-                onPlay={onPlayRadio}
-                onStop={onStopRadio}
-                showAudioControls={false}
               />
             ) : (
               <EventMarkerPopup event={displayedEvent} startTimeMs={startTimeMs} />

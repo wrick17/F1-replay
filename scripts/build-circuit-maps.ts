@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { chromium } from "playwright-core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import outlines from "../src/modules/home/data/circuitOutlines.json";
@@ -12,78 +11,88 @@ import {
 import { SCALE } from "../src/modules/replay/utils/geometry.util";
 import { outlineScale } from "./build-circuit-outlines";
 
-const browser = await chromium.launch();
-try {
-  const page = await browser.newPage();
-  for (const [key, { map }] of Object.entries(outlines)) {
-    if (!map) continue;
-    const data = JSON.parse(readFileSync(`public/circuits/${key}.json`, "utf8"));
-    const surroundings = mirrorCircuitSurroundings(validateCircuitSurroundings(data));
-    assert.equal(surroundings.circuitKey, Number(key));
-    // Give TrackView the full map bounds for feature culling. Only its backdrop SVG is rasterized.
-    const [x, y, w, h] = map.map((value) => value / outlineScale);
-    const markup = renderToStaticMarkup(
-      createElement(TrackView, {
-        surroundings,
-        trackPath: [
-          { x, y, z: 0 },
-          { x: x + w, y: y + h, z: 0 },
-        ],
-        driverStates: {},
-        driverNames: {},
-        driverTeams: {},
-        selectedDrivers: [],
-      }),
-    );
-    const viewBox = map.map((value) => (value * SCALE) / outlineScale).join(" ");
-    const encoded = await page.evaluate(
-      async ({ markup, viewBox }) => {
-        const doc = new DOMParser().parseFromString(markup, "text/html");
-        const svg = doc.querySelector("svg:has([data-map-features])");
-        if (!svg) throw new Error("No replay map layer");
-        const size = 2048;
-        svg.setAttribute("viewBox", viewBox);
-        svg.setAttribute("width", String(size));
-        svg.setAttribute("height", String(size));
-        const image = new Image();
-        image.src = URL.createObjectURL(
-          new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }),
-        );
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("Canvas unavailable");
-        ctx.drawImage(image, 0, 0);
-        URL.revokeObjectURL(image.src);
-        // Fade details to the replay ground, then let the page show through at the edge.
-        const pixels = ctx.getImageData(0, 0, size, size);
-        const ground = [11, 18, 23];
-        for (let y = 0; y < size; y++) {
-          for (let x = 0; x < size; x++) {
-            const i = (y * size + x) * 4;
-            const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
-            if (edge >= 448) continue;
-            const mix = Math.max(0, (edge - 64) / 384);
-            for (let c = 0; c < 3; c++)
-              pixels.data[i + c] = ground[c] + mix * (pixels.data[i + c] - ground[c]);
-            pixels.data[i + 3] = Math.min(255, edge);
-          }
-        }
-        ctx.putImageData(pixels, 0, 0);
-        for (const quality of [0.83, 0.65, 0.48, 0.32, 0.22]) {
-          const url = canvas.toDataURL("image/webp", quality);
-          if (url.length < 240000 || quality === 0.22) return url;
-        }
-        throw new Error("WebP encoding failed");
-      },
-      { markup, viewBox },
-    );
-    assert(encoded.startsWith("data:image/webp;base64,"));
-    const bytes = Buffer.from(encoded.split(",")[1], "base64");
-    writeFileSync(`public/circuits/maps/${key}.webp`, bytes);
-    console.log(key, bytes.length);
+const GROUND = "#0b1217";
+/** Share of the map over which its details fade into the page's ground. */
+const FADE = 0.2;
+
+/** Whole units (about half a pixel on a 4K screen) and relative steps: a tenth of the size. */
+const compactPath = (d: string, scale: number) =>
+  d
+    .split("M")
+    .slice(1)
+    .map((part) => {
+      const points = part
+        .replace("Z", "")
+        .trim()
+        .split(/\s*L|\s+L?/)
+        .map((point) => point.split(",").map((value) => Math.round(Number(value) * scale)));
+      let [x, y] = points[0];
+      const steps = [];
+      for (const [nextX, nextY] of points.slice(1)) {
+        assert(Number.isFinite(nextX) && Number.isFinite(nextY), part);
+        if (nextX === x && nextY === y) continue;
+        steps.push(`${nextX - x} ${nextY - y}`);
+        [x, y] = [nextX, nextY];
+      }
+      const close = part.includes("Z") ? "z" : "";
+      return steps.length
+        ? `M${points[0].join(" ")}l${steps.join(" ")}${close}`.replaceAll(" -", "-")
+        : "";
+    })
+    .join("");
+
+for (const [key, { map }] of Object.entries(outlines)) {
+  if (!map) continue;
+  const data = JSON.parse(readFileSync(`public/circuits/${key}.json`, "utf8"));
+  const surroundings = mirrorCircuitSurroundings(validateCircuitSurroundings(data));
+  assert.equal(surroundings.circuitKey, Number(key));
+  // Give TrackView the full map bounds for feature culling. Only its backdrop is kept.
+  const [x, y, w, h] = map.map((value) => value / outlineScale);
+  const markup = renderToStaticMarkup(
+    createElement(TrackView, {
+      surroundings,
+      trackPath: [
+        { x, y, z: 0 },
+        { x: x + w, y: y + h, z: 0 },
+      ],
+      driverStates: {},
+      driverNames: {},
+      driverTeams: {},
+      selectedDrivers: [],
+    }),
+  );
+  const scale = outlineScale / SCALE;
+  const backdrop = markup.slice(markup.indexOf("<g"), markup.indexOf("</svg>"));
+  // Neighbours with the same look share one group, which keeps the drawing order.
+  let shapes = "";
+  let look = "";
+  for (const [, attributes] of backdrop.matchAll(/<path ([^>]*?)\/?>/g)) {
+    const d = compactPath(attributes.match(/\bd="([^"]*)"/)?.[1] ?? "", scale);
+    if (!d) continue;
+    const nextLook = attributes
+      .replace(/\bd="[^"]*"/, "")
+      .replace(/stroke-width="([^"]*)"/, (_, width) => `stroke-width="${(width * scale).toFixed(1)}"`)
+      .replace(/\s+/g, " ")
+      .trim();
+    if (nextLook !== look) {
+      shapes += `${look && "</g>"}<g ${nextLook}>`;
+      look = nextLook;
+    }
+    shapes += `<path d="${d}"/>`;
   }
-} finally {
-  await browser.close();
+  assert(shapes, `No map for circuit ${key}`);
+  const [left, top, width, height] = map;
+  const fades = [
+    [0, 0, 1, 0],
+    [1, 0, 0, 0],
+    [0, 0, 0, 1],
+    [0, 1, 0, 0],
+  ].map(
+    ([x1, y1, x2, y2], i) =>
+      `<linearGradient id="f${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset=".03" stop-color="${GROUND}"/><stop offset="${FADE}" stop-color="${GROUND}" stop-opacity="0"/></linearGradient>`,
+  );
+  const area = `x="${left}" y="${top}" width="${width}" height="${height}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${map.join(" ")}" width="${width}" height="${height}"><defs>${fades.join("")}</defs><g fill="none" stroke-linecap="round" stroke-linejoin="round">${shapes}</g></g>${fades.map((_, i) => `<rect ${area} fill="url(#f${i})"/>`).join("")}</svg>\n`;
+  writeFileSync(`public/circuits/maps/${key}.svg`, svg);
+  console.log(key, svg.length, Bun.gzipSync(svg).length);
 }

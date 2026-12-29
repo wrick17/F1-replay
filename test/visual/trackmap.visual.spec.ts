@@ -321,6 +321,12 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
           );
           expect(page.url()).toContain(ROUTE);
 
+          // A phone shows one list at a time, and no 3D view.
+          const tabs = page.locator(".replay-tabs button");
+          expect(await tabs.first().isVisible()).toBe(viewport.name === "mobile");
+          expect(await page.getByRole("button", { name: "Switch to 3D view" }).count()).toBe(
+            viewport.name === "mobile" ? 0 : 1,
+          );
           for (const selector of [
             "header",
             "footer",
@@ -329,6 +335,9 @@ runVisualSuiteIfEnabled("replay visual smoke", () => {
             "svg[aria-label='F1 circuit and driver positions']",
             "input[type='range'][aria-label='Replay timeline']",
           ]) {
+            if (viewport.name === "mobile" && selector.includes("panel")) {
+              await tabs.nth(selector.includes("events") ? 1 : 0).click();
+            }
             const rect = await getFiniteRect(page, selector);
             expect(Number.isFinite(rect.left)).toBe(true);
             expect(Number.isFinite(rect.top)).toBe(true);

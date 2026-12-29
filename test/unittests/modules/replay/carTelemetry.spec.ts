@@ -2,12 +2,9 @@ import { describe, expect, it } from "bun:test";
 import {
   createDownsampleState,
   finalizeCarTelemetryPayload,
-  getBarColorClass,
   ingestCarDataChunk,
   isDrsOn,
-  isSpeedDanger,
   normalizeBrakePercent,
-  normalizeDrsPercent,
   computeSessionStats,
 } from "../../../../src/modules/replay/services/carTelemetry.service";
 
@@ -46,34 +43,10 @@ describe("carTelemetry.service", () => {
     expect(payload.byDriver[1]?.[0]?.gear).toBe(4);
   });
 
-  it("maps DRS ON for raw values 8/10/12/14", () => {
-    expect(isDrsOn(8)).toBe(true);
-    expect(isDrsOn(10)).toBe(true);
-    expect(isDrsOn(12)).toBe(true);
-    expect(isDrsOn(14)).toBe(true);
-    expect(isDrsOn(0)).toBe(false);
-    expect(normalizeDrsPercent(12)).toBeCloseTo((12 / 14) * 100, 5);
-    expect(normalizeDrsPercent(14)).toBe(100);
-    expect(normalizeDrsPercent(0)).toBe(0);
-  });
-
   it("maps brake > 0 to 100% else 0%", () => {
     expect(normalizeBrakePercent(0)).toBe(0);
     expect(normalizeBrakePercent(1)).toBe(100);
     expect(normalizeBrakePercent(50)).toBe(100);
-  });
-
-  it("computes bar color buckets", () => {
-    expect(getBarColorClass(0)).toBe("bg-blue-400");
-    expect(getBarColorClass(24)).toBe("bg-blue-400");
-    expect(getBarColorClass(25)).toBe("bg-green-400");
-    expect(getBarColorClass(50)).toBe("bg-yellow-400");
-    expect(getBarColorClass(75)).toBe("bg-red-500");
-  });
-
-  it("flags speed danger when speed > 200", () => {
-    expect(isSpeedDanger(200)).toBe(false);
-    expect(isSpeedDanger(201)).toBe(true);
   });
 
   it("computes rpmMaxSession capped at 15000 and speedMaxSession clamped to [250, 380]", () => {

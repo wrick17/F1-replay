@@ -6,7 +6,7 @@ import type {
   ReplaySessionData,
   ReplayTelemetry,
 } from "../types/openf1.types";
-import type { TelemetryRow, TelemetrySummary } from "../types/replay.types";
+import type { TelemetryRow } from "../types/replay.types";
 import { formatTelemetryLabel } from "../utils/format.util";
 import { getTeamDisplayName, getTeamInitials, getTeamLogoUrl } from "../utils/teamBranding.util";
 import {
@@ -119,28 +119,6 @@ export const chunkAppend = <T extends { driver_number: number }>(
     }
     map[driverNumber].push(...samples);
   });
-};
-
-export const computeTelemetrySummary = (
-  data: ReplaySessionData | null,
-  _availableEndMs: number,
-  effectiveEndMs: number,
-  sessionStartMs: number,
-): TelemetrySummary => {
-  if (!data) {
-    return {
-      sessionLabel: "No session loaded",
-      coverageLabel: "--",
-      totalDrivers: 0,
-    };
-  }
-  const sessionLabel = `${data.session.session_name} · ${data.session.session_type}`;
-  const coverageLabel = `${Math.max(1, Math.floor((effectiveEndMs - sessionStartMs) / 60000))} min`;
-  return {
-    sessionLabel,
-    coverageLabel,
-    totalDrivers: data.drivers.length,
-  };
 };
 
 export const computeTelemetryRows = (

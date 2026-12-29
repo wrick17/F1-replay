@@ -6,7 +6,7 @@ export type CircuitOutline = { d: string; viewBox: Box; map: Box | null };
 export const getCircuit = (key: number | null): CircuitOutline | null =>
   key === null ? null : ((outlines as unknown as Record<string, CircuitOutline>)[key] ?? null);
 
-export const getMapUrl = (key: number) => `/circuits/maps/${key}.webp`;
+export const getMapUrl = (key: number) => `/circuits/maps/${key}.svg`;
 
 const requested = new Set<number>();
 /** Fetches a map ahead of its selection, once. */

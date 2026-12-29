@@ -14,15 +14,17 @@
     background: #0b1217;
   }
   .home-map svg {
-    display: block;
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
   }
-  .home-map image {
+  .home-map .home-map-land {
     opacity: 0;
     transition: opacity 250ms;
+    will-change: opacity;
   }
-  .home-map image.is-loaded {
+  .home-map .home-map-land.is-loaded {
     opacity: 1;
   }
   .home-map path {
@@ -363,7 +365,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .home-map image,
+    .home-map .home-map-land,
     .home-map .home-map-line {
       animation: none;
       transition: none;

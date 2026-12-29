@@ -1,3 +1,4 @@
+import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
@@ -9,6 +10,21 @@ import { toTrackPoints3D } from "../utils/track3d.util";
 
 /** The view to return to, for the circuit it belongs to. */
 export type ReplaySavedScene3D = { track: TrackViewProps["trackPath"]; view: ReplaySavedView3D };
+
+const CAMERA_BUTTONS = [
+  {
+    label: "Orbit left",
+    Icon: RotateCcw,
+    move: (scene: ReplaySceneHost3D) => scene.orbit(-Math.PI / 12),
+  },
+  {
+    label: "Orbit right",
+    Icon: RotateCw,
+    move: (scene: ReplaySceneHost3D) => scene.orbit(Math.PI / 12),
+  },
+  { label: "Zoom in", Icon: Plus, move: (scene: ReplaySceneHost3D) => scene.zoom(0.78) },
+  { label: "Zoom out", Icon: Minus, move: (scene: ReplaySceneHost3D) => scene.zoom(1.28) },
+];
 
 type TrackView3DProps = TrackViewProps & {
   active: boolean;
@@ -131,43 +147,20 @@ export default function TrackView3D(props: TrackView3DProps) {
     props.onFollowDriver(driverNumber);
     if (driverNumber === null) sceneRef.current?.reset();
   };
-  const followedState = followDriver === null ? null : props.driverStates[followDriver];
-  const followedName =
-    followDriver === null
-      ? "Overview"
-      : (props.driverFullNames?.[followDriver] ??
-          props.driverNames[followDriver] ??
-          `Driver ${followDriver}`) +
-        (followedState?.locationStatus === "stale" ? " · Last known location" : "");
-
   return (
     <section
       ref={containerRef}
-      className={`relative h-full w-full overflow-hidden bg-[#9ab8c7] ${props.className ?? ""}`}
+      className={`relative h-full w-full overflow-hidden bg-[#0b1217] ${props.className ?? ""}`}
       aria-label="Interactive 3D F1 circuit and driver positions"
     >
       {hasTrack && (
-        <div className="pointer-events-none absolute left-1/2 top-24 z-10 -translate-x-1/2 rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-xs text-slate-200 backdrop-blur-md md:top-24">
-          Following: {followedName}
-        </div>
-      )}
-
-      {hasTrack && (
-        <p className="pointer-events-none absolute bottom-[12rem] left-1/2 z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 text-center text-[11px] text-slate-400">
-          <span className="md:hidden">Drag to orbit · Pinch to zoom</span>
-          <span className="hidden md:inline">
-            Drag to orbit · Right-drag to pan · Scroll to zoom
-          </span>
-        </p>
-      )}
-
-      {hasTrack && (
-        <div className="absolute bottom-[9rem] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-white/15 bg-[#0a1019]/90 p-2 shadow-2xl backdrop-blur-xl">
+        <div className="replay-camera">
           <label className="sr-only" htmlFor="track-3d-driver">
             Follow driver
           </label>
           <select
             id="track-3d-driver"
+            className="site-select"
             value={followDriver ?? ""}
             onChange={(event) =>
               selectDriver(event.target.value ? Number(event.target.value) : null)
@@ -175,59 +168,34 @@ export default function TrackView3D(props: TrackView3DProps) {
             onKeyDown={(event) => {
               if (event.key.startsWith("Arrow")) event.stopPropagation();
             }}
-            className="min-w-0 max-w-32 rounded-lg border border-white/15 bg-[#111925] px-2 py-1.5 text-xs text-white outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:max-w-48"
           >
             <option value="">Overview</option>
             {drivers.map((driverNumber) => (
               <option key={driverNumber} value={driverNumber}>
-                P{props.driverStates[driverNumber].racePosition ?? "–"}{" "}
+                {props.driverStates[driverNumber].racePosition ?? "–"}{" "}
                 {props.driverNames[driverNumber] ?? `#${driverNumber}`}
+                {props.driverStates[driverNumber].locationStatus === "stale"
+                  ? " (last known place)"
+                  : ""}
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={() => selectDriver(null)}
-            className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs text-slate-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
+          <button type="button" className="replay-button" onClick={() => selectDriver(null)}>
             Reset
           </button>
-          <button
-            type="button"
-            aria-label="Orbit left"
-            title="Orbit left"
-            onClick={() => sceneRef.current?.orbit(-Math.PI / 12)}
-            className="grid size-7 shrink-0 place-items-center rounded-lg border border-white/15 text-base text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            aria-label="Orbit right"
-            title="Orbit right"
-            onClick={() => sceneRef.current?.orbit(Math.PI / 12)}
-            className="grid size-7 shrink-0 place-items-center rounded-lg border border-white/15 text-base text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            ↷
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            title="Zoom in"
-            onClick={() => sceneRef.current?.zoom(0.78)}
-            className="grid size-7 shrink-0 place-items-center rounded-lg border border-white/15 text-base text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out"
-            title="Zoom out"
-            onClick={() => sceneRef.current?.zoom(1.28)}
-            className="grid size-7 shrink-0 place-items-center rounded-lg border border-white/15 text-base text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            −
-          </button>
+          {CAMERA_BUTTONS.map(({ label, Icon, move }) => (
+            <button
+              key={label}
+              type="button"
+              className="replay-button"
+              aria-label={label}
+              title={label}
+              onClick={() => sceneRef.current && move(sceneRef.current)}
+            >
+              <Icon size={16} />
+            </button>
+          ))}
+          <p>Drag to orbit, right-drag to pan, scroll to zoom</p>
         </div>
       )}
     </section>

@@ -1,13 +1,4 @@
-import {
-  Box,
-  ChevronDown,
-  ChevronRight,
-  Layers,
-  Loader2,
-  Maximize2,
-  Minimize2,
-  PanelsTopLeft,
-} from "lucide-react";
+import { Box, Loader2, Map as MapIcon, Maximize2, Minimize2, PanelsTopLeft } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOME_PATH } from "../../../app/routing";
 import { ControlsBar } from "../components/ControlsBar";
@@ -22,6 +13,7 @@ import { SKIP_INTERVAL_LABELS } from "../constants/replay.constants";
 import { useCarTelemetryData } from "../hooks/useCarTelemetryData";
 import { useCircuitSurroundings } from "../hooks/useCircuitSurroundings";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
+import { FLAT_ONLY, useMediaQuery } from "../hooks/useMediaQuery";
 import { useReplayController } from "../hooks/useReplayController";
 import { useReplayData } from "../hooks/useReplayData";
 import {
@@ -35,10 +27,11 @@ import { useTrackComputation } from "../hooks/useTrackComputation";
 import { useUserPreferences } from "../hooks/useUserPreferences";
 import { useViewTransition3D } from "../hooks/useViewTransition3D";
 import { buildTimelineEvents, getActiveOvertakes } from "../services/events.service";
-import { computeTelemetryRows, computeTelemetrySummary } from "../services/telemetry.service";
+import { computeTelemetryRows } from "../services/telemetry.service";
 import { getWeatherAtTime } from "../services/weather.service";
 import { getReplayEnvironment } from "../utils/replayEnvironment.util";
 import { toTrackPoints3D } from "../utils/track3d.util";
+import "../components/replay.css";
 
 export const isReplayHeaderLoading = (
   isBlockingReplayLoad: boolean,
@@ -141,11 +134,6 @@ export const ReplayPage = () => {
 
   const surroundings = useCircuitSurroundings(data?.meeting.circuit_key, trackPath);
 
-  const telemetrySummary = useMemo(
-    () => computeTelemetrySummary(data, loadedEndMs, effectiveEndMs, sessionStartMs),
-    [data, loadedEndMs, effectiveEndMs, sessionStartMs],
-  );
-
   const telemetryRows = useMemo(
     () => computeTelemetryRows(data, replay.currentTimeMs),
     [data, replay.currentTimeMs],
@@ -199,11 +187,8 @@ export const ReplayPage = () => {
     [handleSeek],
   );
 
-  // Collapsible UI state (lightweight, not persisted)
-  const [legendCollapsed, setLegendCollapsed] = useState(true);
-  const [shortcutsCollapsed, setShortcutsCollapsed] = useState(true);
-  const [telemetryCollapsed, setTelemetryCollapsed] = useState(false);
-  const [eventsCollapsed, setEventsCollapsed] = useState(false);
+  /** The list a phone shows below the map. */
+  const [list, setList] = useState<"drivers" | "events">("drivers");
   const [followDriver, setFollowDriver] = useState<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   useEffect(() => {
@@ -215,7 +200,9 @@ export const ReplayPage = () => {
   useEffect(() => {
     setFollowDriver(null);
   }, [data?.session.session_key]);
-  const [wants3D, setWants3D] = useState(prefs.view === "3d");
+  const flatOnly = useMediaQuery(FLAT_ONLY);
+  const [chose3D, setWants3D] = useState(prefs.view === "3d");
+  const wants3D = chose3D && !flatOnly;
   // Set when the user is about to press the 3D button: the scene then loads out of sight.
   const [intends3D, setIntends3D] = useState(false);
   const wants3DRef = useRef(wants3D);
@@ -238,7 +225,6 @@ export const ReplayPage = () => {
     flatRef,
     spatialRef,
     approachRef,
-    holdMap,
     takeOver,
   } = useViewTransition3D(show3D);
   const viewToggleRef = useRef<HTMLButtonElement>(null);
@@ -248,13 +234,6 @@ export const ReplayPage = () => {
     // Announced in quarters, so a screen reader is not flooded.
     setLoadedPercent(Math.floor(progress * 4) * 25);
   }, []);
-  const handleSceneReady = useCallback(
-    (ready: boolean) => {
-      if (ready && wants3DRef.current) holdMap();
-      setSceneReady(ready);
-    },
-    [holdMap],
-  );
   const handleSceneError = useCallback((message: string) => {
     // A failure before the button was pressed is only told if it happens again after it.
     if (wants3DRef.current) setSceneError(message);
@@ -283,8 +262,7 @@ export const ReplayPage = () => {
     setSceneError(null);
     if (!wants3D) {
       setPanelsVisible(true);
-      if (sceneReady) holdMap();
-      else if (!Scene) handleSceneProgress(0);
+      if (!sceneReady && !Scene) handleSceneProgress(0);
     }
     setIntends3D(false);
     prefs.setView(wants3D ? "2d" : "3d");
@@ -305,11 +283,6 @@ export const ReplayPage = () => {
     }, 30_000);
     return () => clearTimeout(timer);
   }, [wants3D, intends3D, Scene, sceneReady]);
-
-  const toggleLegendCollapsed = useCallback(() => setLegendCollapsed((prev) => !prev), []);
-  const toggleShortcutsCollapsed = useCallback(() => setShortcutsCollapsed((prev) => !prev), []);
-  const toggleTelemetryCollapsed = useCallback(() => setTelemetryCollapsed((prev) => !prev), []);
-  const toggleEventsCollapsed = useCallback(() => setEventsCollapsed((prev) => !prev), []);
 
   const availableSessionTypes = useMemo(() => getAvailableSessionTypes(sessions), [sessions]);
   const selectedYear = session.year ?? availableYears[0] ?? new Date().getFullYear();
@@ -393,9 +366,6 @@ export const ReplayPage = () => {
 
   const skipIntervalLabel =
     SKIP_INTERVAL_LABELS[prefs.skipIntervalMs] ?? `${prefs.skipIntervalMs / 1000}s`;
-  const desktopControlsClearanceClass = prefs.timelineExpanded
-    ? "md:bottom-[11.25rem]"
-    : "md:bottom-[8.75rem]";
 
   const drivers = useMemo(() => data?.drivers ?? [], [data]);
   const selectedDrivers = useMemo(() => [], []);
@@ -404,7 +374,7 @@ export const ReplayPage = () => {
   const loading3D = wants3D && !sceneReady && hasTrack;
   const warmedRef = useRef(false);
   useEffect(() => {
-    if (!hasTrack || wants3D || Scene || warmedRef.current || savesData()) return;
+    if (!hasTrack || flatOnly || wants3D || Scene || warmedRef.current || savesData()) return;
     let idle = 0;
     const warm = () => {
       warmedRef.current = true;
@@ -418,7 +388,7 @@ export const ReplayPage = () => {
       clearTimeout(timer);
       if (idle) window.cancelIdleCallback(idle);
     };
-  }, [hasTrack, wants3D, Scene]);
+  }, [hasTrack, flatOnly, wants3D, Scene]);
   const intend3D = () => {
     if (!hasTrack || wants3D || Scene || savesData()) return;
     handleSceneProgress(0);
@@ -428,19 +398,13 @@ export const ReplayPage = () => {
   useEffect(() => () => clearTimeout(restTimerRef.current), []);
   const waitingForTrack = wants3D && !loading && Boolean(data) && !hasTrack;
   const isHeaderLoading = isReplayHeaderLoading(isBlockingLoad, carTelemetry.loading);
-  const hasStatus = isHeaderLoading || Boolean(error);
-  const statusText = isHeaderLoading
-    ? "Loading telemetry data…"
-    : (error ?? "Loading telemetry data…");
-  const statusClass = isHeaderLoading
-    ? "border-amber-500/30 bg-amber-500/20 text-amber-300"
-    : "border-red-500/30 bg-red-500/15 text-red-200";
 
   const telemetryPanelFor = (in3D: boolean) => (
     <TelemetryPanel
       autoEnable={in3D}
       isShown={in3D ? is3DShown : is2DShown}
-      summary={telemetrySummary}
+      title={in3D ? (followDriver === null ? "Leader" : "Following") : "Drivers"}
+      driverStates={driverStates}
       rows={
         in3D
           ? telemetryRows.filter(
@@ -451,9 +415,6 @@ export const ReplayPage = () => {
       activeOvertakes={activeOvertakes}
       isLoading={isBlockingLoad}
       currentTimeMs={replay.currentTimeMs}
-      sessionKey={data?.session.session_key ?? null}
-      sessionStartMs={data?.sessionStartMs ?? 0}
-      sessionEndMs={data?.sessionEndMs ?? 0}
       archiveManifest={manifest}
       telemetry={carTelemetry}
     />
@@ -469,11 +430,6 @@ export const ReplayPage = () => {
       currentRadio={currentRadio}
       onPlayRadio={playRadio}
       onStopRadio={stopRadio}
-      hasEvents={timelineEvents.length > 0}
-      legendCollapsed={legendCollapsed}
-      shortcutsCollapsed={shortcutsCollapsed}
-      onToggleLegendCollapsed={toggleLegendCollapsed}
-      onToggleShortcutsCollapsed={toggleShortcutsCollapsed}
       onSelectEvent={handleEventSelect}
     />
   );
@@ -540,28 +496,19 @@ export const ReplayPage = () => {
         events={timelineEvents}
         currentTimeMs={replay.currentTimeMs}
         startTimeMs={sessionStartMs}
-        isPlaying={replay.isPlaying}
-        weather={currentWeather}
-        environment={environment}
-        meetingName={data?.meeting.meeting_name ?? "F1 Replay"}
-        sessionType={session.sessionType}
-        panelsVisible={panelsVisible}
         onSeek={handleSeek}
-        controls={playbackControls}
         telemetryPanel={telemetryPanelFor(true)}
         eventsPanel={eventsPanel}
-        onShowPanels={() => setPanelsVisible(true)}
         followDriver={followDriver}
         onFollowDriver={setFollowDriver}
       />
     ) : null;
   // The side that is leaving fades out as it last looked, without doing any more work.
-  const lastFlatRef = useRef<Record<"controls" | "telemetry" | "events", ReactNode> | null>(null);
+  const lastFlatRef = useRef<Record<"telemetry" | "events", ReactNode> | null>(null);
   const lastHudRef = useRef<ReactNode>(null);
   const lastMapRef = useRef<ReactNode>(null);
   if (!show3D)
     lastFlatRef.current = {
-      controls: playbackControls,
       telemetry: telemetryPanelFor(false),
       events: eventsPanel,
     };
@@ -586,171 +533,131 @@ export const ReplayPage = () => {
     );
   const flatMap = lastMapRef.current;
 
+  const localMinutes = Math.floor(environment.localHour * 60);
+  const localTime = environment.timeKnown
+    ? `${String(Math.floor(localMinutes / 60)).padStart(2, "0")}:${String(localMinutes % 60).padStart(2, "0")}`
+    : null;
+
   return (
     <div
       ref={shellRef}
-      className={`replay-shell relative min-h-screen w-full overflow-y-auto text-white md:h-screen md:w-screen md:overflow-hidden ${show3D || viewMoving ? "replay-is-3d" : ""} ${viewMoving ? "replay-view-moving" : ""} ${show3D && !panelsVisible ? "replay-panels-hidden" : ""}`}
+      className={`site replay-shell ${show3D || viewMoving ? "replay-is-3d" : ""} ${viewMoving ? "replay-view-moving" : ""}`}
       data-view={show3D ? "3d" : "2d"}
+      data-list={list}
     >
-      {/* Noise texture overlay */}
-      <div
-        className="pointer-events-none absolute inset-0 z-0 opacity-55 mix-blend-overlay"
-        style={{
-          backgroundImage: "url('/noise.svg')",
-          backgroundRepeat: "repeat",
-          backgroundSize: "256px 256px",
-          filter: "contrast(200%) brightness(400%)",
-        }}
-      />
-      <header className="replay-header relative z-10 mx-4 mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/20 bg-white/5 px-4 py-3 backdrop-blur-xl md:absolute md:left-4 md:right-80 md:top-4 md:mx-0 md:mt-0">
-        <div className="replay-brand flex flex-wrap items-center gap-2">
-          <a href={HOME_PATH} className="flex items-center" aria-label="Go to home page">
-            <img src="/logo.png" alt="" className="h-6 w-auto" />
-            <span className="sr-only">F1 Replay</span>
-          </a>
-          <button
-            ref={viewToggleRef}
-            type="button"
-            className="replay-view-toggle"
-            onPointerEnter={() => {
-              warm3D();
-              clearTimeout(restTimerRef.current);
-              restTimerRef.current = setTimeout(intend3D, 100);
-            }}
-            onPointerLeave={() => clearTimeout(restTimerRef.current)}
-            onPointerDown={intend3D}
-            onFocus={(event) => {
-              warm3D();
-              if (event.currentTarget.matches(":focus-visible")) intend3D();
-            }}
-            aria-label={wants3D ? "Switch to 2D view" : "Switch to 3D view"}
-            aria-pressed={wants3D}
-            onClick={toggle3D}
-          >
-            {loading3D ? (
-              <svg className="replay-3d-progress" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="8" r="6.5" />
-                <circle cx="8" cy="8" r="6.5" pathLength="1" />
-              </svg>
-            ) : wants3D ? (
-              <Layers size={15} />
-            ) : (
-              <Box size={15} />
+      <header className="replay-header">
+        <a href={HOME_PATH} className="replay-logo">
+          <img src="/logo.png" alt="F1 Replay" width={116} height={30} />
+        </a>
+        {sessionPicker}
+        <WeatherBadge weather={currentWeather} localTime={localTime} />
+        {!flatOnly && (
+          <div className="replay-actions">
+            {show3D && (
+              <button
+                type="button"
+                className="replay-button"
+                aria-label={panelsVisible ? "Hide replay panels" : "Show replay panels"}
+                title={panelsVisible ? "Hide panels" : "Show panels"}
+                aria-pressed={panelsVisible}
+                onClick={() => setPanelsVisible((previous) => !previous)}
+              >
+                <PanelsTopLeft size={16} />
+              </button>
             )}
-            <span>{show3D ? "3D" : "2D"}</span>
-          </button>
-          <output className="sr-only" aria-live="polite">
-            {loading3D ? `Loading the 3D view, ${loadedPercent}%` : show3D ? "3D view ready" : ""}
-          </output>
-          {show3D && (
+            {show3D && document.fullscreenEnabled && (
+              <button
+                type="button"
+                className="replay-button"
+                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                onClick={() => {
+                  const action = document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen();
+                  void action.catch(() =>
+                    setSceneError("Fullscreen is unavailable in this browser."),
+                  );
+                }}
+              >
+                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
+            )}
             <button
+              ref={viewToggleRef}
               type="button"
-              className="replay-view-toggle"
-              aria-label={panelsVisible ? "Hide replay panels" : "Show replay panels"}
-              aria-pressed={panelsVisible}
-              onClick={() => setPanelsVisible((previous) => !previous)}
-            >
-              <PanelsTopLeft size={15} />
-              <span className="replay-panels-label">Panels</span>
-            </button>
-          )}
-          {show3D && document.fullscreenEnabled && (
-            <button
-              type="button"
-              className="replay-view-toggle"
-              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              onClick={() => {
-                const action = document.fullscreenElement
-                  ? document.exitFullscreen()
-                  : document.documentElement.requestFullscreen();
-                void action.catch(() =>
-                  setSceneError("Fullscreen is unavailable in this browser."),
-                );
+              className="replay-button"
+              onPointerEnter={() => {
+                warm3D();
+                clearTimeout(restTimerRef.current);
+                restTimerRef.current = setTimeout(intend3D, 100);
               }}
+              onPointerLeave={() => clearTimeout(restTimerRef.current)}
+              onPointerDown={intend3D}
+              onFocus={(event) => {
+                warm3D();
+                if (event.currentTarget.matches(":focus-visible")) intend3D();
+              }}
+              aria-label={wants3D ? "Switch to 2D view" : "Switch to 3D view"}
+              onClick={toggle3D}
             >
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {loading3D ? (
+                <svg className="replay-3d-progress" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.5" />
+                  <circle cx="8" cy="8" r="6.5" pathLength="1" />
+                </svg>
+              ) : wants3D ? (
+                <MapIcon size={16} />
+              ) : (
+                <Box size={16} />
+              )}
+              {wants3D ? "2D view" : "3D view"}
             </button>
-          )}
-          <span
-            className={`replay-load-status inline-flex min-w-[220px] max-w-[220px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap ${statusClass} ${
-              hasStatus ? "" : "invisible"
-            }`}
-            aria-hidden={!hasStatus}
-            aria-live={error ? "assertive" : "polite"}
-            aria-atomic="true"
-          >
-            {isHeaderLoading && <Loader2 size={14} className="animate-spin" />}
-            <span className="truncate">{statusText}</span>
-          </span>
-          {estimatedPositionCount > 0 && (
-            <output
-              className="rounded-full border border-amber-300/30 bg-amber-300/15 px-3 py-1 text-xs font-medium whitespace-nowrap text-amber-100"
-              title="Raw location data is unavailable here; positions follow recorded lap timing."
-            >
-              {estimatedPositionCount} positions estimated from lap timing
+            <output className="sr-only" aria-live="polite">
+              {loading3D ? `Loading the 3D view, ${loadedPercent}%` : show3D ? "3D view ready" : ""}
             </output>
-          )}
-        </div>
-        {!show3D && <WeatherBadge weather={currentWeather} isLoading={isBlockingLoad} />}
-        {show3D ? (
-          <details className="replay-game-session">
-            <summary>
-              <span className="replay-game-race-title">
-                {data?.meeting.meeting_name ?? "F1 Replay"}
-              </span>
-              <span className="replay-game-session-type">
-                {selectedYear} · {session.sessionType}
-              </span>
-              <ChevronDown size={14} />
-            </summary>
-            <div className="replay-game-session-menu">{sessionPicker}</div>
-          </details>
-        ) : (
-          sessionPicker
+          </div>
         )}
       </header>
 
-      <div className="relative z-10 mx-4 mt-3 flex max-w-[420px] flex-col gap-2 md:absolute md:left-[18.5rem] md:top-36 md:mx-0 md:mt-0">
-        {sceneError && (
-          <output className="flex items-center gap-3 rounded-lg border border-amber-500/40 bg-black/80 px-3 py-2 text-xs text-amber-200">
+      <div className="replay-notices">
+        {isHeaderLoading ? (
+          <output>
+            <Loader2 size={16} className="animate-spin" /> Loading{" "}
+            {isBlockingLoad ? "replay" : "telemetry"}
+          </output>
+        ) : (
+          error && <div role="alert">{error}</div>
+        )}
+        {estimatedPositionCount > 0 && (
+          <output title="Raw location data is unavailable here; positions follow recorded lap timing.">
+            {estimatedPositionCount} positions estimated from lap timing
+          </output>
+        )}
+        {sceneError && !flatOnly && (
+          <output>
             {sceneError}
             {!wants3D && (
-              <button
-                type="button"
-                className="shrink-0 rounded-md border border-amber-200/40 px-2 py-1 font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
-                onClick={toggle3D}
-              >
+              <button type="button" className="replay-button" onClick={toggle3D}>
                 Try 3D again
               </button>
             )}
           </output>
         )}
         {waitingForTrack && (
-          <output className="rounded-lg border border-white/20 bg-black/80 px-3 py-2 text-xs text-slate-200">
-            The 3D view is waiting for the circuit geometry of this session.
-          </output>
+          <output>The 3D view is waiting for the circuit geometry of this session.</output>
         )}
         {!hasSupportedSession && sessions.length > 0 && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            No replayable session types are available for this round yet. Choose another round.
-          </div>
+          <output>This race weekend has no replay yet. Choose another one.</output>
         )}
       </div>
 
-      <div className="replay-stage relative mx-4 mt-4 min-h-[260px] md:absolute md:inset-0 md:mx-0 md:mt-0">
-        <div
-          ref={flatRef}
-          className="replay-map h-full w-full md:pb-44 md:pl-[17.5rem] md:pr-80 md:pt-32"
-        >
+      <div className="replay-stage">
+        <div ref={flatRef} className="replay-map">
           {flatMap}
         </div>
         {Scene && (
-          <div
-            ref={spatialRef}
-            className="replay-spatial absolute inset-0"
-            inert={!show3D}
-            aria-hidden={!show3D}
-          >
+          <div ref={spatialRef} className="replay-spatial" inert={!show3D} aria-hidden={!show3D}>
             <Scene
               surroundings={surroundings}
               circuitKey={data?.meeting.circuit_key}
@@ -771,7 +678,7 @@ export const ReplayPage = () => {
               onFollowDriver={setFollowDriver}
               savedViewRef={savedView3DRef}
               approachRef={approachRef}
-              onReady={handleSceneReady}
+              onReady={setSceneReady}
               onProgress={handleSceneProgress}
               onTakeover={takeOver}
               onError={handleSceneError}
@@ -780,80 +687,48 @@ export const ReplayPage = () => {
         )}
       </div>
 
-      {surroundings && (
-        <div className="fixed bottom-1 right-2 z-50 rounded bg-slate-950/90 px-2 py-0.5 text-[10px] text-slate-300">
-          <a
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
+      {(show3D || viewMoving || preparingHud) && (
+        <div
+          className={`replay-hud ${(show3D && panelsVisible) || viewMoving ? "" : "invisible"}`}
+          inert={!show3D || !panelsVisible}
+        >
+          {hudShown}
+        </div>
+      )}
+
+      <nav className="replay-tabs site-tabs" aria-label="Race data">
+        {(["drivers", "events"] as const).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-current={list === name || undefined}
+            onClick={() => setList(name)}
           >
-            © OpenStreetMap contributors · ODbL
+            {name === "drivers" ? "Drivers" : "Events"}
+          </button>
+        ))}
+      </nav>
+      <aside className="replay-panel is-drivers" data-testid="telemetry-panel">
+        {flatShown?.telemetry}
+      </aside>
+      <aside className="replay-panel is-events">{flatShown?.events}</aside>
+
+      <footer className="replay-dock">{playbackControls}</footer>
+      {surroundings && (
+        <div className="replay-credit">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap contributors, ODbL
           </a>
           {surroundings.terrain && (
             <>
-              {" "}
-              ·{" "}
-              <a
-                href="/circuits/TERRAIN-LICENSE.txt"
-                target="_blank"
-                rel="noreferrer"
-                className="underline"
-              >
+              {", "}
+              <a href="/circuits/TERRAIN-LICENSE.txt" target="_blank" rel="noreferrer">
                 Copernicus DEM
               </a>
             </>
           )}
         </div>
       )}
-
-      {(show3D || viewMoving || preparingHud) && (
-        <div className={`replay-hud ${show3D || viewMoving ? "" : "invisible"}`} inert={!show3D}>
-          {hudShown}
-        </div>
-      )}
-
-      <footer className="relative z-10 mx-4 mt-4 md:absolute md:bottom-4 md:left-4 md:right-80 md:mx-0 md:mt-0">
-        {flatShown?.controls}
-      </footer>
-
-      <aside
-        className="relative z-10 mx-4 mt-4 mb-4 md:absolute md:right-4 md:top-4 md:bottom-4 md:mx-0 md:mt-0 md:mb-0 md:min-h-0 md:w-72 md:overflow-hidden"
-        data-testid="telemetry-panel"
-      >
-        {telemetryCollapsed && (
-          <button
-            type="button"
-            onClick={toggleTelemetryCollapsed}
-            className="flex w-full items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-left text-xs font-semibold text-white/70 md:hidden"
-          >
-            <ChevronRight size={14} />
-            Leaderboard
-          </button>
-        )}
-        <div className={`${telemetryCollapsed ? "hidden" : "block"} md:block md:h-full md:min-h-0`}>
-          <div className="h-[60vh] min-h-[320px] md:h-full md:min-h-0">{flatShown?.telemetry}</div>
-        </div>
-      </aside>
-
-      <aside
-        className={`relative z-10 mx-4 mt-4 mb-6 md:absolute md:left-4 md:top-40 ${desktopControlsClearanceClass} md:mx-0 md:mt-0 md:mb-0 md:min-h-0 md:w-64 md:overflow-hidden`}
-        data-testid="events-panel-wrapper"
-      >
-        {eventsCollapsed && (
-          <button
-            type="button"
-            onClick={toggleEventsCollapsed}
-            className="flex w-full items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-left text-xs font-semibold text-white/70 md:hidden"
-          >
-            <ChevronRight size={14} />
-            Race Events
-          </button>
-        )}
-        <div className={`${eventsCollapsed ? "hidden" : "block"} md:block md:h-full md:min-h-0`}>
-          <div className="h-[45vh] min-h-[260px] md:h-full md:min-h-0">{flatShown?.events}</div>
-        </div>
-      </aside>
     </div>
   );
 };

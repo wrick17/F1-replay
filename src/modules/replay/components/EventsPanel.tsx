@@ -1,8 +1,10 @@
 import { Pause, Play } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { TeamChip } from "../../shared";
 import type { OpenF1TeamRadio, TimedSample } from "../types/openf1.types";
 import type { EventsPanelProps } from "../types/replay.types";
 import { formatTime } from "../utils/format.util";
+import { EVENT_TYPES } from "./eventTypes";
 import { MarkerLegend } from "./MarkerLegend";
 
 const ACTIVE_EVENT_WINDOW_MS = 2000;
@@ -80,11 +82,6 @@ const EventsPanelBase = ({
   currentRadio,
   onPlayRadio,
   onStopRadio,
-  hasEvents,
-  legendCollapsed,
-  shortcutsCollapsed,
-  onToggleLegendCollapsed,
-  onToggleShortcutsCollapsed,
   onSelectEvent,
 }: EventsPanelProps) => {
   const activeEventRef = useRef<HTMLElement | null>(null);
@@ -120,154 +117,94 @@ const EventsPanelBase = ({
     return Math.min(events.length, Math.max(0, crossedIndex + 1));
   }, [activeIndex, crossedIndex, events.length]);
 
-  useEffect(() => {
-    if (!isPlaying || (activeIndex < 0 && markerLineIndex < 0)) {
-      return;
-    }
+  const scrollToNow = useCallback(() => {
     const marker = activeEventRef.current;
     const container = scrollContainerRef.current;
-    if (!marker || !container) {
-      return;
-    }
-    const containerRect = container.getBoundingClientRect();
-    const markerRect = marker.getBoundingClientRect();
-    const markerTop = markerRect.top - containerRect.top + container.scrollTop;
-    const targetTop = container.clientHeight * AUTO_SCROLL_TARGET_RATIO;
-    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-    const nextScrollTop = Math.max(0, Math.min(maxScroll, markerTop - targetTop));
-    container.scrollTo({ top: nextScrollTop, behavior: "auto" });
-  }, [isPlaying, activeIndex, markerLineIndex]);
+    if (!marker || !container?.clientHeight) return;
+    const markerTop =
+      marker.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop;
+    container.scrollTop = markerTop - container.clientHeight * AUTO_SCROLL_TARGET_RATIO;
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The indexes move the marker.
+  useEffect(() => {
+    if (isPlaying) scrollToNow();
+  }, [isPlaying, activeIndex, markerLineIndex, scrollToNow]);
+
+  // The list cannot scroll while its tab is hidden, so find the place again when it opens.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    let wasHidden = true;
+    const observer = new ResizeObserver(() => {
+      const hidden = container.clientHeight === 0;
+      if (wasHidden && !hidden) scrollToNow();
+      wasHidden = hidden;
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [scrollToNow]);
 
   // Rebuild the event list only when its active marker or controls change, not every replay frame.
   return useMemo(
     () => (
-      <div
-        className="flex h-full flex-col gap-3 rounded-xl border border-white/20 bg-white/5 p-4 backdrop-blur-xl"
-        data-testid="events-panel"
-      >
-        <div className="flex items-end justify-between">
-          <div className="text-sm font-semibold text-white">Race Events</div>
-          <div className="text-[11px] text-white/55">{events.length}</div>
+      <div className="replay-list" data-testid="events-panel">
+        <div className="replay-list-head">
+          <h2>Events</h2>
         </div>
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto pr-1">
-          {events.length === 0 ? (
-            <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/55">
-              Events appear here when replay data is loaded.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {events.map((event, index) => {
-                const isActive = index === activeIndex;
-                const radio =
-                  event.type === "radio" && isRadioSample(event.data) ? event.data : null;
-                const isCurrentRadio = radio ? isSameRadio(currentRadio, radio) : false;
-                const showPause = Boolean(radio && isCurrentRadio && isRadioPlaying);
-                return (
-                  <div key={`${event.timestampMs}-${event.type}-${index}`}>
-                    {markerLineIndex === index && (
-                      <div
-                        ref={setActiveEventRef}
-                        className="h-[2px] w-full rounded bg-[#E10600]"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div
-                      className={`group relative mt-1.5 w-full rounded-lg border px-3 py-2 transition ${
-                        isActive
-                          ? "border-red-500/40 bg-red-500/10"
-                          : "border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/10"
-                      }`}
+        <div ref={scrollContainerRef} className="replay-scroll">
+          {events.length === 0 && (
+            <p className="site-muted">Events appear here when the replay has loaded.</p>
+          )}
+          {events.map((event, index) => {
+            const isActive = index === activeIndex;
+            const radio = event.type === "radio" && isRadioSample(event.data) ? event.data : null;
+            const isPlayingThis = Boolean(
+              radio && isSameRadio(currentRadio, radio) && isRadioPlaying,
+            );
+            return (
+              <Fragment key={`${event.timestampMs}-${event.type}-${index}`}>
+                {markerLineIndex === index && (
+                  <div ref={setActiveEventRef} className="replay-now" aria-hidden="true" />
+                )}
+                <div className={isActive ? "replay-event is-active" : "replay-event"}>
+                  <button
+                    ref={isActive ? setActiveEventRef : null}
+                    type="button"
+                    onClick={() => onSelectEvent(event.timestampMs)}
+                    aria-current={isActive ? "time" : undefined}
+                  >
+                    <time>{formatTime(event.timestampMs - startTimeMs)}</time>
+                    <span>
+                      <small>
+                        <TeamChip colour={event.color} />
+                        {EVENT_TYPES[event.type].label}
+                      </small>
+                      {event.detail || event.label}
+                    </span>
+                  </button>
+                  {radio && (
+                    <button
+                      type="button"
+                      className="replay-button"
+                      onClick={() => (isPlayingThis ? onStopRadio() : onPlayRadio(radio))}
+                      disabled={!radioEnabled}
+                      aria-label={isPlayingThis ? "Stop team radio" : "Play team radio"}
                     >
-                      <button
-                        ref={isActive ? setActiveEventRef : null}
-                        type="button"
-                        onClick={() => onSelectEvent(event.timestampMs)}
-                        className="block w-full text-left"
-                        aria-label={`${event.type}: ${event.detail || event.label}`}
-                      >
-                        <span
-                          className={`absolute top-1 bottom-1 left-0 w-[2px] rounded-r ${
-                            isActive ? "bg-[#E10600]" : ""
-                          }`}
-                          style={isActive ? undefined : { backgroundColor: event.color }}
-                          aria-hidden="true"
-                        />
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] text-white/60 tabular-nums">
-                            {formatTime(event.timestampMs - startTimeMs)}
-                          </span>
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full border border-white/15 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-white/45"
-                            style={{ color: event.color }}
-                          >
-                            <span
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: event.color }}
-                              aria-hidden="true"
-                            />
-                            {event.type}
-                          </span>
-                        </div>
-                        <div className="text-xs leading-snug text-white/80">
-                          {event.detail || event.label}
-                        </div>
-                      </button>
-                      {radio && (
-                        <div className="mt-2 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(evt) => {
-                              evt.stopPropagation();
-                              if (showPause) {
-                                onStopRadio();
-                                return;
-                              }
-                              onPlayRadio(radio);
-                            }}
-                            disabled={!radioEnabled}
-                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition ${
-                              radioEnabled
-                                ? "bg-blue-500 text-white hover:bg-blue-400"
-                                : "bg-white/10 text-white/40"
-                            }`}
-                            aria-label={showPause ? "Stop team radio" : "Play team radio"}
-                          >
-                            {showPause ? <Pause size={12} /> : <Play size={12} />}
-                          </button>
-                          <div className="flex items-end gap-[2px]" style={{ height: 14 }}>
-                            {["20%", "40%", "70%", "45%"].map((height, waveformIndex) => (
-                              <span
-                                key={`${event.timestampMs}-${waveformIndex}`}
-                                className="w-[2px] rounded-sm bg-blue-400 transition-[height] duration-150"
-                                style={{ height: showPause ? height : "20%" }}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-              {markerLineIndex === events.length && (
-                <div
-                  ref={setActiveEventRef}
-                  className="h-[2px] w-full rounded bg-[#E10600]"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
+                      {isPlayingThis ? <Pause size={14} /> : <Play size={14} />}
+                    </button>
+                  )}
+                </div>
+              </Fragment>
+            );
+          })}
+          {events.length > 0 && markerLineIndex === events.length && (
+            <div ref={setActiveEventRef} className="replay-now" aria-hidden="true" />
           )}
         </div>
-        <div className="shrink-0">
-          <MarkerLegend
-            hasEvents={hasEvents}
-            legendCollapsed={legendCollapsed}
-            onToggleLegendCollapsed={onToggleLegendCollapsed}
-            shortcutsCollapsed={shortcutsCollapsed}
-            onToggleShortcutsCollapsed={onToggleShortcutsCollapsed}
-          />
-        </div>
+        <MarkerLegend hasEvents={events.length > 0} />
       </div>
     ),
     [
@@ -280,11 +217,6 @@ const EventsPanelBase = ({
       currentRadio,
       onPlayRadio,
       onStopRadio,
-      hasEvents,
-      legendCollapsed,
-      shortcutsCollapsed,
-      onToggleLegendCollapsed,
-      onToggleShortcutsCollapsed,
       onSelectEvent,
       setActiveEventRef,
     ],

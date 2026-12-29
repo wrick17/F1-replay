@@ -1,0 +1,882 @@
+/*
+ * The replay page on top of the site's look in site.css. Panels are flat and nearly opaque:
+ * blurring the moving picture behind them costs a third of the frame rate at 4K.
+ */
+.replay-shell {
+  --glass: #0b0e12eb;
+  --bar: 64px;
+  --dock: 128px;
+  --left: 288px;
+  --right: 336px;
+  position: relative;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 15px;
+}
+
+/* Header */
+.replay-header {
+  position: absolute;
+  z-index: 30;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  height: var(--bar);
+  padding: 0 20px;
+  background: var(--glass);
+}
+.replay-logo img {
+  width: auto;
+  height: 30px;
+  max-width: none;
+}
+.replay-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.replay-picker label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.replay-picker select {
+  min-width: 0;
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+.replay-weather {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.replay-weather span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.replay-weather b {
+  color: var(--paper);
+  font-weight: 500;
+}
+.replay-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.replay-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  background: #1b222b;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.replay-button:hover {
+  background: #2a333e;
+}
+.replay-button:disabled {
+  color: #7d868f;
+  cursor: default;
+}
+.replay-button[aria-pressed="false"] {
+  color: var(--mute);
+}
+.replay-button.is-main {
+  min-width: 60px;
+  background: var(--flood);
+  color: var(--ink);
+}
+.replay-button.is-main:hover {
+  background: #fff2d2;
+}
+.replay-button.is-main:disabled {
+  background: #1b222b;
+  color: var(--mute);
+}
+.replay-3d-progress {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: #ffffff30;
+  stroke-width: 2.5;
+  transform: rotate(-90deg);
+}
+.replay-3d-progress circle + circle {
+  stroke: var(--flood);
+  stroke-dasharray: var(--replay-3d-progress, 0) 1;
+  transition: stroke-dasharray 200ms linear;
+}
+
+/* Map */
+.replay-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0b1217;
+}
+.replay-map {
+  width: 100%;
+  height: 100%;
+  padding: calc(var(--bar) + 16px) calc(var(--right) + 16px) calc(var(--dock) + 16px)
+    calc(var(--left) + 16px);
+}
+/* Opacity and visibility of the two layers follow useViewTransition3D. */
+.replay-spatial {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+.replay-credit {
+  position: absolute;
+  z-index: 11;
+  right: 20px;
+  bottom: 3px;
+  color: var(--mute);
+  font-size: 12px;
+}
+.replay-credit a:hover {
+  color: var(--paper);
+  text-decoration: underline;
+}
+.replay-notices {
+  position: absolute;
+  z-index: 25;
+  top: calc(var(--bar) + 12px);
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: max-content;
+  max-width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.replay-notices > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--glass);
+  pointer-events: auto;
+}
+
+/* Playback */
+.replay-dock {
+  position: absolute;
+  z-index: 10;
+  inset: auto 0 0;
+  height: var(--dock);
+  background: var(--glass);
+}
+.replay-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: 10px 20px 24px;
+}
+.replay-times {
+  display: flex;
+  flex: 1;
+  align-items: end;
+  gap: 14px;
+  min-width: 0;
+  padding-bottom: 14px;
+  color: var(--mute);
+}
+.replay-times > span {
+  min-width: 44px;
+  line-height: 8px;
+}
+.replay-times > span:last-child {
+  text-align: right;
+}
+.replay-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.replay-row > div:last-child {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.replay-slider {
+  position: relative;
+  height: 6px;
+  background: #ffffff26;
+  touch-action: none;
+}
+.replay-slider:focus-within {
+  outline: 2px solid var(--flood);
+  outline-offset: 5px;
+}
+.replay-slider-done {
+  position: absolute;
+  inset: 0;
+  background: var(--flood);
+  transform-origin: left;
+}
+.replay-slider-handle {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 18px;
+  background: var(--paper);
+  transform: translate(-50%, -50%);
+}
+.replay-slider input {
+  position: absolute;
+  z-index: 1;
+  inset: -2px 0;
+  width: 100%;
+  height: calc(100% + 4px);
+  opacity: 0;
+  cursor: pointer;
+}
+.replay-popup {
+  position: fixed;
+  z-index: 9999;
+  width: 240px;
+  padding: 10px 14px 12px;
+  background: #151b23;
+  color: #f3f1ea;
+  font:
+    400 15px / 1.4 "Saira",
+    "Segoe UI",
+    sans-serif;
+  transform: translate(-50%, -100%);
+}
+.replay-popup > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.replay-popup time {
+  margin-left: auto;
+  color: #b3b9bf;
+}
+
+/* Panels */
+.replay-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--bar) + 1px);
+  bottom: calc(var(--dock) + 1px);
+  background: var(--glass);
+}
+.replay-panel.is-events {
+  left: 0;
+  width: var(--left);
+}
+.replay-panel.is-drivers {
+  right: 0;
+  width: var(--right);
+}
+.replay-tabs {
+  display: none;
+}
+.replay-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 12px 0 0 20px;
+}
+.replay-list > * {
+  padding-right: 20px;
+}
+.replay-list-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+.replay-list-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.replay-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #5b6570 transparent;
+}
+.replay-tyre {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  color: #e9ebec;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.replay-tyre[data-compound="S"] {
+  color: #ff5a62;
+}
+.replay-tyre[data-compound="M"] {
+  color: #f5c400;
+}
+.replay-tyre[data-compound="I"] {
+  color: #4cc764;
+}
+.replay-tyre[data-compound="W"] {
+  color: #5fa6ff;
+}
+.replay-tyre[data-compound="-"] {
+  color: #7d868f;
+}
+
+.replay-driver {
+  padding: 7px 0;
+}
+.replay-driver-main {
+  display: grid;
+  grid-template-columns: 24px 34px minmax(0, 1fr) auto 34px;
+  gap: 0 8px;
+  align-items: center;
+}
+.replay-driver-main > b,
+.replay-driver-main > span:last-child {
+  font-weight: 600;
+}
+.replay-driver-main > span:last-child {
+  text-align: right;
+}
+.replay-face {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--mute);
+  font-size: 11px;
+}
+.replay-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.replay-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.replay-name > span,
+.replay-team {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.replay-team {
+  display: block;
+  padding-left: 17px;
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1.2;
+}
+/* The words tell who gained; the colour repeats it. */
+.replay-team.is-overtaking {
+  color: #5fd07f;
+}
+.replay-team.is-overtaken {
+  color: #ff7a80;
+}
+.replay-car {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+  padding: 8px 0 8px 32px;
+  font-size: 14px;
+}
+.replay-car div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.replay-car dt {
+  color: var(--mute);
+}
+.replay-car dd:last-child:not(:nth-child(2)) {
+  flex: 0 0 100%;
+  height: 3px;
+  margin-top: 3px;
+  overflow: hidden;
+  background: #ffffff1f;
+}
+.replay-car i {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+  /* No transition: 120 bars moving at once take most of a phone's frame. */
+  transform-origin: left;
+}
+.replay-car .is-throttle {
+  background: #4cc764;
+}
+.replay-car .is-brake {
+  background: #ff5a62;
+}
+
+.replay-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  margin-left: -8px;
+  padding-left: 8px;
+}
+.replay-event:hover,
+.replay-event.is-active {
+  background: var(--hover);
+}
+.replay-event > button:first-child {
+  display: grid;
+  grid-column: 1 / 3;
+  grid-template-columns: subgrid;
+  padding: 8px 0;
+  text-align: left;
+}
+.replay-event time {
+  color: var(--mute);
+}
+.replay-event small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.replay-now {
+  height: 2px;
+  background: var(--flood);
+}
+.replay-help {
+  flex: none;
+  padding-block: 6px 10px;
+  font-size: 14px;
+}
+.replay-help summary {
+  min-height: 32px;
+  color: var(--mute);
+  line-height: 32px;
+  cursor: pointer;
+}
+.replay-help summary:hover {
+  color: var(--paper);
+}
+.replay-help dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.replay-help dd {
+  color: var(--mute);
+}
+
+/* Panels over the 3D scene */
+.replay-hud {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  pointer-events: none;
+}
+.replay-hud:not([inert]) {
+  animation: replay-fade-in 450ms 250ms ease backwards;
+}
+.replay-view-moving .replay-hud[inert] {
+  animation: replay-fade-out 250ms ease forwards;
+}
+.replay-tower,
+.replay-inspector {
+  position: absolute;
+  top: calc(var(--bar) + 16px);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--bar) - var(--dock) - 32px);
+  background: var(--glass);
+  pointer-events: auto;
+}
+.replay-tower {
+  left: 20px;
+  width: 216px;
+}
+.replay-tower-head {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 14px 6px;
+  font-weight: 600;
+}
+.replay-tower-row {
+  display: grid;
+  grid-template-columns: 22px 9px minmax(0, 1fr) auto 26px;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 14px;
+  text-align: left;
+}
+.replay-tower-row:hover {
+  background: var(--hover);
+}
+.replay-tower-row[aria-pressed="true"] {
+  background: var(--flood);
+  color: var(--ink);
+}
+.replay-tower-row strong {
+  font-weight: 600;
+}
+.replay-tower-row > span:last-child {
+  text-align: right;
+}
+.replay-tower-row[aria-pressed="true"] .replay-tyre {
+  color: inherit;
+}
+.replay-tower-row:focus-visible {
+  outline-offset: -2px;
+}
+.replay-inspector {
+  right: 20px;
+  width: 320px;
+}
+.replay-inspector .site-tabs {
+  flex: none;
+  padding: 0 20px;
+}
+.replay-inspector-pane {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.replay-inspector-pane[hidden] {
+  display: none;
+}
+.replay-inspector-pane .replay-list {
+  max-height: calc(100dvh - var(--bar) - var(--dock) - 160px);
+  padding-top: 0;
+}
+.replay-inspector-pane .replay-driver {
+  padding-bottom: 14px;
+}
+.replay-latest {
+  flex: none;
+  padding: 10px 20px 14px;
+  background: #ffffff0a;
+  text-align: left;
+}
+.replay-latest:hover {
+  background: var(--hover);
+}
+.replay-latest > span {
+  display: flex;
+  justify-content: space-between;
+  color: var(--mute);
+  font-size: 13px;
+}
+.replay-camera {
+  position: absolute;
+  z-index: 11;
+  bottom: calc(var(--dock) + 16px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--glass);
+  transform: translateX(-50%);
+}
+.replay-camera select {
+  max-width: 180px;
+  min-height: 40px;
+  padding: 0 8px;
+  font-size: 15px;
+}
+.replay-camera p {
+  padding: 0 12px;
+  color: var(--mute);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Switching between the two views */
+.replay-is-3d > .replay-panel {
+  display: none;
+}
+.replay-view-moving > .replay-panel {
+  display: block;
+}
+.replay-shell > .replay-panel {
+  animation: replay-fade-in 400ms ease;
+}
+.replay-shell > .replay-panel[inert] {
+  animation: replay-fade-out 250ms ease forwards;
+}
+@keyframes replay-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes replay-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1399px) {
+  .replay-camera p,
+  .replay-weather .is-extra {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .replay-shell {
+    --left: 240px;
+    --right: 288px;
+  }
+  .replay-header {
+    gap: 8px 12px;
+  }
+  .replay-weather {
+    display: none;
+  }
+  .replay-actions {
+    margin-left: auto;
+  }
+  .replay-tower {
+    width: 190px;
+  }
+  .replay-inspector {
+    width: 288px;
+  }
+}
+
+/* A phone: nothing overlaps. The map stays in sight, one list scrolls, playback is at the thumb. */
+/* The tab above already names the list. */
+.replay-inspector [data-testid="events-panel"] .replay-list-head {
+  display: none;
+}
+/* Same sizes as FLAT_ONLY in useMediaQuery.ts. */
+@media (max-width: 767px), (max-height: 480px), (max-width: 1023px) and (orientation: portrait) {
+  .replay-shell {
+    display: grid;
+    grid-template:
+      "head" auto
+      "map" minmax(0, 43fr)
+      "tabs" auto
+      "list" minmax(0, 57fr)
+      "dock" auto / minmax(0, 1fr);
+  }
+  .replay-header,
+  .replay-stage,
+  .replay-panel,
+  .replay-shell > .replay-panel,
+  .replay-dock {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    animation: none;
+  }
+  .replay-header {
+    grid-area: head;
+    padding: 4px 16px;
+    background: var(--night);
+  }
+  .replay-logo {
+    flex: none;
+  }
+  .replay-logo img {
+    height: 22px;
+  }
+  .replay-picker {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .replay-picker select {
+    font-size: 16px;
+  }
+  #replay-year,
+  #replay-session {
+    flex: none;
+  }
+  .replay-stage {
+    grid-area: map;
+  }
+  .replay-map {
+    padding: 8px;
+  }
+  .replay-credit {
+    grid-area: map;
+    align-self: end;
+    right: 8px;
+    bottom: 2px;
+    font-size: 11px;
+  }
+  .replay-notices {
+    grid-area: map;
+    top: 8px;
+    align-self: start;
+    font-size: 14px;
+  }
+  .replay-tabs {
+    grid-area: tabs;
+    display: flex;
+    padding: 0 16px;
+    background: var(--night);
+  }
+  .replay-tabs > * {
+    flex: 1;
+    justify-content: center;
+  }
+  .replay-panel.is-events,
+  .replay-panel.is-drivers {
+    grid-area: list;
+    width: auto;
+    min-height: 0;
+  }
+  .replay-shell[data-list="drivers"] > .is-events,
+  .replay-shell[data-list="events"] > .is-drivers {
+    display: none;
+  }
+  .replay-list {
+    padding: 0 0 0 16px;
+  }
+  .replay-list > * {
+    padding-right: 16px;
+  }
+  /* The tab above already names the list. */
+  .replay-list-head h2 {
+    display: none;
+  }
+  .is-events .replay-list-head {
+    display: none;
+  }
+  .replay-list-head {
+    justify-content: flex-end;
+  }
+  .replay-driver-main {
+    min-height: 40px;
+  }
+  .replay-dock {
+    grid-area: dock;
+    background: #12171e;
+  }
+  .replay-controls {
+    height: 118px;
+    padding: 6px 16px 12px;
+  }
+  .replay-button {
+    min-width: 44px;
+    height: 44px;
+    background: #232b35;
+  }
+  .replay-row,
+  .replay-row > div:last-child {
+    gap: 6px;
+  }
+}
+@media (max-width: 480px) {
+  /* All seven buttons fit a 320 px screen. */
+  .replay-row > div:last-child {
+    display: contents;
+  }
+  /* The tooltip around each button is the flex item. */
+  .replay-row > *,
+  .replay-row > div:last-child > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .replay-row > .is-main {
+    flex-grow: 1.5;
+  }
+  .replay-row .replay-button {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+  }
+  .replay-row > output {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    padding: 4px 12px;
+    background: var(--glass);
+  }
+  .replay-header {
+    gap: 12px;
+    padding: 4px 12px;
+  }
+  .replay-picker {
+    gap: 8px;
+  }
+}
+/* A phone on its side: map and playback left, list right. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .replay-shell {
+    grid-template:
+      "head head" auto
+      "map tabs" auto
+      "map list" minmax(0, 1fr)
+      "dock list" auto / minmax(0, 1fr) minmax(260px, 38%);
+  }
+  .replay-controls {
+    height: 98px;
+    padding-top: 2px;
+  }
+  .replay-times {
+    padding-bottom: 8px;
+  }
+}
+@media (pointer: coarse) {
+  /* A finger needs a taller track, and has no keyboard to look up. */
+  .replay-slider input {
+    inset: -18px 0 -12px;
+    height: calc(100% + 30px);
+  }
+  .replay-help.is-keys {
+    display: none;
+  }
+}
+@media (hover: none) and (max-width: 767px), (hover: none) and (max-height: 480px),
+  (hover: none) and (max-width: 1023px) and (orientation: portrait) {
+  /* It would cover the list, whose Events tab shows the same. */
+  .replay-popup {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .replay-hud,
+  .replay-shell > .replay-panel {
+    animation: none;
+  }
+}

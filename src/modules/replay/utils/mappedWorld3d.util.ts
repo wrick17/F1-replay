@@ -33,7 +33,7 @@ import {
   Vector2,
 } from "three/webgpu";
 import type { CircuitSurroundings, MapPoint, MapPolygon } from "../types/circuitSurroundings.types";
-import { mapBounds, mapContainsPoint } from "./circuitMapGeometry.util";
+import { mapBounds, mapContainsPoint, separateMapBlocks } from "./circuitMapGeometry.util";
 import {
   createMappedGround3D,
   isOverflowParking3D,
@@ -309,6 +309,8 @@ const stripe = (value: FloatNode, center: FloatNode | number, width: number) => 
 };
 
 const STREET_LIGHT_SPACING_M = 28;
+/** Far enough apart to look like two walls from any height the camera reaches. */
+const BUILDING_GAP_M = 0.4;
 const RETAINING_WALL_M = 20;
 
 /** Blue skylight turns plain grey asphalt violet, so its albedo leans the other way. */
@@ -1220,6 +1222,17 @@ export function* createMappedWorld3D(
     .sort((a, b) => a.reach - b.reach);
   let buildingCount = 0,
     farCount = 0;
+  const standing: {
+    near: boolean;
+    seed: number;
+    heightM: number;
+    minHeight: number;
+    floor: number;
+    bottom: number;
+    polygon: MapPolygon;
+    base: number;
+    top: number;
+  }[] = [];
   yield;
   for (const { building, polygon, box, reach } of blocks) {
     if (due(100)) yield;
@@ -1252,8 +1265,27 @@ export function* createMappedWorld3D(
         bottom = Math.min(bottom, y);
       }
     }
-    const base = minHeight ? floor + minHeight : bottom,
-      top = floor + Math.max(heightM * metre, minHeight + metre),
+    standing.push({
+      near,
+      seed,
+      heightM,
+      minHeight,
+      floor,
+      bottom,
+      polygon,
+      base: minHeight ? floor + minHeight : bottom,
+      top: floor + Math.max(heightM * metre, minHeight + metre),
+    });
+    if (near) buildingCount++;
+    else farCount++;
+  }
+  yield;
+  const separate = separateMapBlocks(standing, BUILDING_GAP_M * metre);
+  for (const [index, { near, seed, heightM, minHeight, floor, bottom }] of standing.entries()) {
+    if (due(100)) yield;
+    const { polygon, base, top } = separate[index],
+      box = orientedBox3D(polygon[0]),
+      areaM2 = box.area / metre ** 2,
       fill = box.area / Math.max(box.length * box.width, 1e-12);
     const pitched =
       !minHeight &&
@@ -1330,8 +1362,6 @@ export function* createMappedWorld3D(
       tile = tiles.get(key) ?? { near, geometries: [] };
     tile.geometries.push(...parts);
     tiles.set(key, tile);
-    if (near) buildingCount++;
-    else farCount++;
   }
   for (const { near, geometries } of tiles.values()) {
     yield;

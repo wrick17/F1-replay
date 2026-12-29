@@ -22,7 +22,7 @@ describe("TrackView", () => {
     expect(markup).toContain('data-pit-lane="true"');
     expect(markup).toContain('r="7"');
     expect(markup.match(/data-track-detail=/g)).toHaveLength(1);
-    expect(markup.match(/data-track-caption=/g)).toHaveLength(1);
+    expect(markup.match(/data-track-caption=/g)).toHaveLength(2);
     expect(markup.match(/tabindex="0"/g)).toHaveLength(20);
     expect(markup).toContain("Position 1, Max Verstappen");
     expect(markup).toContain("estimated from lap timing");

@@ -30,29 +30,12 @@ export const useViewTransition3D = (show3D: boolean) => {
     null,
   );
   const picture = useRef({ fade: 0, approach: 0 });
-  const scroll = useRef({ shell: 0, page: 0 });
   const [target, setTarget] = useState(false);
   const [moving, setMoving] = useState(false);
   if (target !== show3D) {
     setTarget(show3D);
     setMoving(true);
   }
-
-  /** Call right before the 3D layout applies: the map must stay where it is on a phone. */
-  const holdMap = useCallback(() => {
-    const flat = flatRef.current;
-    if (!flat || picture.current.fade > 0) return;
-    const { left, top, right, bottom } = flat.getBoundingClientRect();
-    // Without effect until the 3D layout positions the map. Not CSS variables: those are inherited,
-    // and would restyle every shape of the map.
-    Object.assign(flat.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      right: `${window.innerWidth - right}px`,
-      bottom: `${window.innerHeight - bottom}px`,
-    });
-    scroll.current = { shell: shellRef.current?.scrollTop ?? 0, page: window.scrollY };
-  }, []);
 
   const takeOver = useCallback(() => {
     picture.current.approach = 1;
@@ -69,7 +52,7 @@ export const useViewTransition3D = (show3D: boolean) => {
     let request = 0;
     // The browser restyles all that a panel holds when it turns inert, so one panel per frame.
     const panels = [
-      ...(shellRef.current?.querySelectorAll<HTMLElement>(":scope > aside, :scope > footer") ?? []),
+      ...(shellRef.current?.querySelectorAll<HTMLElement>(":scope > .replay-panel") ?? []),
     ];
     const apply = () => {
       if (spatial) {
@@ -114,16 +97,5 @@ export const useViewTransition3D = (show3D: boolean) => {
     return () => cancelAnimationFrame(request);
   }, [show3D, moving]);
 
-  // The page has its own height back once the 3D layout is gone.
-  const wasSpatial = useRef(false);
-  const spatialLayout = show3D || moving;
-  useLayoutEffect(() => {
-    if (wasSpatial.current && !spatialLayout) {
-      if (shellRef.current) shellRef.current.scrollTop = scroll.current.shell;
-      window.scrollTo(0, scroll.current.page);
-    }
-    wasSpatial.current = spatialLayout;
-  }, [spatialLayout]);
-
-  return { moving, shellRef, flatRef, spatialRef, approachRef, holdMap, takeOver };
+  return { moving, shellRef, flatRef, spatialRef, approachRef, takeOver };
 };

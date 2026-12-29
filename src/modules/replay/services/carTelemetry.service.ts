@@ -4,26 +4,12 @@ import type { OpenF1CarData, TimedSample } from "../types/openf1.types";
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-export const getBarColorClass = (percent: number) => {
-  const p = clamp(percent, 0, 100);
-  if (p >= 75) return "bg-red-500";
-  if (p >= 50) return "bg-yellow-400";
-  if (p >= 25) return "bg-green-400";
-  return "bg-blue-400";
-};
-
 // OpenF1 DRS state values observed in car_data include 0/1/2/3/8/10/12/14.
 // Treat 8/10/12/14 as active so UI reflects enabled/active DRS phases.
 export const isDrsOn = (rawDrs: number) =>
   rawDrs === 8 || rawDrs === 10 || rawDrs === 12 || rawDrs === 14;
 
 export const normalizeBrakePercent = (rawBrake: number) => (rawBrake > 0 ? 100 : 0);
-
-// OpenF1 DRS raw values are typically in the 0..14 range.
-// Scale the bar based on the raw value instead of binary ON/OFF.
-export const normalizeDrsPercent = (rawDrs: number) => clamp((rawDrs / 14) * 100, 0, 100);
-
-export const isSpeedDanger = (speed: number) => speed > 200;
 
 export const formatGear = (gear: number | null | undefined) => {
   if (gear === null || gear === undefined || !Number.isFinite(gear)) return "--";

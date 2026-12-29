@@ -1,6 +1,6 @@
 /*
- * Look of every page except the replay page. Every rule is scoped to .site, which SitePage sets,
- * and sits in the components layer so Tailwind utilities can still override it.
+ * Look of every page. Every rule is scoped to .site, which SitePage and the replay page set, and
+ * sits in the components layer so Tailwind utilities can still override it.
  */
 @font-face {
   font-family: "Saira";
@@ -27,9 +27,9 @@
   src: url("./fonts/saira-wide-600.woff2") format("woff2");
 }
 
-/* The body carries the replay page's background; show the site colour on overscroll instead. */
-html:has(.site),
-body:has(.site) {
+/* Seen on overscroll. */
+html,
+body {
   background: #0b0e12;
   color-scheme: dark;
 }

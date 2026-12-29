@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getReplayRouteParams } from "../../../app/routing";
+import { SiteLoading, SitePage, StatusMessage } from "../../shared";
 import { resolveLatestReplaySelection } from "../services/replayRoute.service";
 import { ReplayPage } from "./ReplayPage";
 
@@ -40,26 +41,19 @@ export const ReplayRoutePage = () => {
     };
   }, [ready]);
 
-  if (!ready) {
-    return (
-      <main className="flex min-h-screen items-center justify-center px-4 text-white">
-        <output className="rounded-xl border border-white/20 bg-black/45 px-5 py-3 text-sm tracking-wide backdrop-blur">
-          Finding the latest replay...
-        </output>
-      </main>
-    );
-  }
-
+  if (!ready) return <SiteLoading />;
   if (bootstrapError) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-4 text-white">
-        <div
-          role="alert"
-          className="rounded-xl border border-red-400/30 bg-red-900/25 px-5 py-3 text-sm tracking-wide backdrop-blur"
-        >
-          {bootstrapError}
+      <SitePage>
+        <div className="site-page">
+          <StatusMessage title="The latest replay could not open" error>
+            <p>{bootstrapError}</p>
+            <button type="button" className="site-button" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </StatusMessage>
         </div>
-      </main>
+      </SitePage>
     );
   }
 

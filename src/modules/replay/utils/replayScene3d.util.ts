@@ -42,6 +42,11 @@ import type { ReplayEnvironment } from "./replayEnvironment.util";
 import { CpuClusteredLighting, FixedClusteredLighting } from "./replayLightGrid3d.util";
 import { replayMetersToWorld3D } from "./replayMaterials3d.util";
 import { createReplayPitPlan3D } from "./replayPitLane3d.util";
+import {
+  createReplayQuality3D,
+  REPLAY_QUALITY_STEPS_3D,
+  replayPixelRatio3D,
+} from "./replayQuality3d.util";
 import { createReplayVolumetricLighting3D } from "./replayVolumetricLighting3d.util";
 import {
   createReplayWorld3D,
@@ -121,18 +126,6 @@ const CHASE = { height: 12, behind: 25, target: 0.6 };
 /** Cars park nose out, so a garage is watched from the lane, low enough to look inside. */
 const GARAGE_VIEW = { height: 3.6, behind: -13, target: 0.6 };
 const FOLLOW_SECONDS = 1.3;
-/** Pixel ratio share and contact shading per quality step, best first. */
-const QUALITY_STEPS = [
-  { ratio: 1, occlusion: true },
-  { ratio: 0.8, occlusion: true },
-  { ratio: 0.8, occlusion: false },
-  { ratio: 0.62, occlusion: false },
-];
-const SLOW_FRAME_MS = 24;
-/** At this pace there may be room for the next better step; graphics timers overstate the load. */
-const FAST_FRAME_MS = 18;
-/** Fast frames in a row before quality goes up again; doubled each time that did not hold. */
-const RECOVERY_FRAMES = 600;
 const STATS_INTERVAL_MS = 100;
 const PROGRAM_ERROR = "The 3D circuit could not prepare its graphics on this device.";
 const UP = new Vector3(0, 1, 0);
@@ -331,10 +324,7 @@ export const createReplayScene3D = (
   let settled = false;
   let failed = false;
   let renderFrames = 0;
-  let quality = 0;
-  let slowFrames = 0;
-  let fastFrames = 0;
-  let recoveryFrames = RECOVERY_FRAMES;
+  const quality = createReplayQuality3D();
   let frameInterval = 0;
   let cpuMs = 0;
   let gpuMs = 0;
@@ -412,7 +402,7 @@ export const createReplayScene3D = (
 
   const resize = () => {
     restoreOwnView();
-    const pixelRatio = Math.min(size.pixelRatio, 2) * QUALITY_STEPS[quality].ratio;
+    const pixelRatio = replayPixelRatio3D(size, quality.step);
     // ClusteredLighting requires tile-aligned buffers and a symmetric camera projection.
     drawingBufferWidth = Math.ceil((size.width * pixelRatio) / 32) * 32;
     drawingBufferHeight = Math.ceil((size.height * pixelRatio) / 32) * 32;
@@ -615,33 +605,12 @@ export const createReplayScene3D = (
     camera.updateMatrixWorld();
   };
 
-  const setQuality = (step: number) => {
-    quality = step;
-    slowFrames = 0;
-    fastFrames = 0;
-    volumetric?.setOcclusion(QUALITY_STEPS[quality].occlusion);
-    stats.quality = String(quality);
+  const watchFrameTime = (interval: number) => {
+    if (interval <= 250) frameInterval += (interval - frameInterval) * 0.08;
+    if (!quality.sample(interval)) return;
+    volumetric?.setOcclusion(REPLAY_QUALITY_STEPS_3D[quality.step].occlusion);
+    stats.quality = String(quality.step);
     resize();
-  };
-  /** Trade resolution, then contact shading, for speed when frames stay slow, and back. */
-  const watchFrameTime = (interval: number, continuous: boolean) => {
-    if (!continuous || interval > 250) {
-      slowFrames = 0;
-      return;
-    }
-    frameInterval += (interval - frameInterval) * 0.08;
-    slowFrames = interval > SLOW_FRAME_MS ? slowFrames + 1 : Math.max(0, slowFrames - 2);
-    const spare = interval < FAST_FRAME_MS && cpuMs < FAST_FRAME_MS / 2;
-    fastFrames = spare ? fastFrames + 1 : Math.max(0, fastFrames - 20);
-    if (quality > 0 && fastFrames > recoveryFrames) {
-      // Wait longer before the next try, in case this step turns out too slow again.
-      recoveryFrames *= 2;
-      setQuality(quality - 1);
-      return;
-    }
-    // Lower resolution cannot help while the processor is the slow part.
-    if (slowFrames < 45 || cpuMs > SLOW_FRAME_MS || quality >= QUALITY_STEPS.length - 1) return;
-    setQuality(quality + 1);
   };
   let timed = false;
   const readGpuTime = () => {
@@ -832,7 +801,7 @@ export const createReplayScene3D = (
     const cameraPosition = camera.position.clone();
     const interval = now - previousRenderTime;
     const seconds = Math.min(0.05, Math.max(0, interval / 1000));
-    watchFrameTime(interval, interval < 250);
+    watchFrameTime(interval);
     previousRenderTime = now;
     const started = performance.now();
     // The lift is added after the controls run, so it never feeds back into them.

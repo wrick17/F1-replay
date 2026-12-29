@@ -1,7 +1,7 @@
 import { PlaneGeometry } from "three/webgpu";
 import { expect, test } from "bun:test";
 import type { MapPolygon } from "../../src/modules/replay/types/circuitSurroundings.types";
-import {mapContainsPoint,mapPolygonPath,sampleMapTerrain,mapScreenBounds2D} from "../../src/modules/replay/utils/circuitMapGeometry.util";
+import {mapContainsPoint,mapPolygonPath,sampleMapTerrain,mapScreenBounds2D,separateMapBlocks} from "../../src/modules/replay/utils/circuitMapGeometry.util";
 import {mappedBuildingGeometry3D,mappedFoundation3D} from "../../src/modules/replay/utils/mappedWorld3d.util";
 
 const courtyard:MapPolygon=[[[0,0],[1,0],[1,1],[0,1],[0,0]],[[0.3,0.3],[0.7,0.3],[0.7,0.7],[0.3,0.7],[0.3,0.3]]];
@@ -54,4 +54,22 @@ test("fullscreen backdrop extends through the unchanged SVG screen transform",()
  // A point on the course retains exactly the original screen location.
  const point=[-400,120];expect(point[0]*matrix.a+matrix.e).toBe(398);expect(point[1]*matrix.d+matrix.f).toBe(524);
  expect(mapScreenBounds2D({...matrix,a:0,d:0},1316,855)).toBeUndefined();
+});
+
+test("overlapping buildings never share a wall or a roof, and touching neighbours stay put", () => {
+  const box = (x: number, y: number, width: number, depth: number): MapPolygon => [
+    [[x, y], [x + width, y], [x + width, y + depth], [x, y + depth], [x, y]],
+  ];
+  const tower = { polygon: box(0, 0, 10, 10), base: 0, top: 60 },
+    podium = { polygon: box(0, 0, 30, 10), base: 0, top: 9 },
+    copy = { polygon: box(0, 0, 30, 10), base: 0, top: 9 },
+    neighbour = { polygon: box(-10, 0, 10, 10), base: 0, top: 60 },
+    bridge = { polygon: box(0, 0, 10, 10), base: 70, top: 75 };
+  const [a, b, c, d, e] = separateMapBlocks([tower, podium, copy, neighbour, bridge], 0.4);
+  expect([a, d, e]).toEqual([tower, neighbour, bridge]);
+  const west = ({ polygon }: { polygon: MapPolygon }) => Math.min(...polygon[0].map(([x]) => x));
+  expect(west(b)).toBeCloseTo(0.4);
+  expect(b.top).toBe(9);
+  expect(west(c)).toBeCloseTo(0.8);
+  expect(c.top).toBeCloseTo(8.6);
 });

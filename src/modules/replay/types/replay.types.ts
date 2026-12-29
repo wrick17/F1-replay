@@ -3,7 +3,6 @@ import type { CircuitSurroundings } from "./circuitSurroundings.types";
 import type {
   OpenF1Driver,
   OpenF1Meeting,
-  OpenF1Overtake,
   OpenF1Session,
   OpenF1TeamRadio,
   TimedSample,
@@ -17,12 +16,6 @@ export type DriverRenderState = {
   color: string;
   locationStatus?: "live" | "estimated" | "stale" | "unavailable";
   racePosition?: number | null;
-};
-
-export type TelemetrySummary = {
-  sessionLabel: string;
-  coverageLabel: string;
-  totalDrivers: number;
 };
 
 export type TelemetryRow = {
@@ -119,25 +112,6 @@ export type SessionPickerProps = {
   onSessionTypeChange: (sessionType: SessionType) => void;
 };
 
-export type TelemetryPanelProps = {
-  summary: TelemetrySummary;
-  rows: TelemetryRow[];
-  activeOvertakes?: OpenF1Overtake[];
-  isLoading?: boolean;
-  currentTimeMs?: number;
-  sessionKey?: number | null;
-  sessionStartMs?: number;
-  sessionEndMs?: number;
-};
-
-export type MarkerLegendProps = {
-  hasEvents: boolean;
-  legendCollapsed: boolean;
-  onToggleLegendCollapsed: () => void;
-  shortcutsCollapsed: boolean;
-  onToggleShortcutsCollapsed: () => void;
-};
-
 export type EventsPanelProps = {
   events: TimelineEvent[];
   startTimeMs: number;
@@ -148,10 +122,5 @@ export type EventsPanelProps = {
   currentRadio: TimedSample<OpenF1TeamRadio> | null;
   onPlayRadio: (radio: TimedSample<OpenF1TeamRadio>) => void;
   onStopRadio: () => void;
-  hasEvents: boolean;
-  legendCollapsed: boolean;
-  shortcutsCollapsed: boolean;
-  onToggleLegendCollapsed: () => void;
-  onToggleShortcutsCollapsed: () => void;
   onSelectEvent: (timestampMs: number) => void;
 };

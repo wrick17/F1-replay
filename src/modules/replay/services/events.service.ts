@@ -73,7 +73,7 @@ export const buildTimelineEvents = (
       type: raceControlType(rc.category),
       color: raceControlColor(rc.category, rc.flag),
       label: rc.message,
-      detail: `${rc.category}: ${rc.message}`,
+      detail: rc.message,
       driverNumbers: rc.driver_number ? [rc.driver_number] : undefined,
       data: rc,
     });

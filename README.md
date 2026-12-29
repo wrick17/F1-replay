@@ -32,8 +32,7 @@ The catalog says which sessions have replays. Schedules, podiums, standings and 
 
 - The results command reads the years and circuits from `public/archive/catalog.json` and pauses about 3 seconds between Jolpica requests. Set `JOLPICA_DIR` to resume an interrupted run; use a fresh directory to refresh a running season.
 - The outline command reads the public production archive, so a new circuit needs an archived race first.
-- A map needs the circuit's surroundings bundle (`public/circuits/<key>.json`, see below), so build that before the outlines. Kuala Lumpur and Madring have no bundle and so no map picture.
-- The map command needs a Playwright Chromium.
+- A map needs the circuit's surroundings bundle (`public/circuits/<key>.json`, see below), so build that before the outlines. Kuala Lumpur and Madring have no bundle and so no map.
 - After adding a circuit, run the results command too, so upcoming rounds there find it.
 
 The maps are drawn from OpenStreetMap data (ODbL); see `public/circuits/maps/LICENSE.md`. The pages use the self-hosted Saira font (OFL, `public/fonts/`).
@@ -63,7 +62,7 @@ Set `RSBUILD_ARCHIVE_URL` to use another archive root. Production defaults to `h
 
 ## 3D replay
 
-Replays remember the last selected 2D or 3D view, defaulting to 2D on a first visit. The button beside the logo switches views without resetting playback; its label shows the current view. In 3D, drag to orbit, right-drag to pan, scroll to zoom, and click a car or timing row to follow a driver from behind the car; a parked car is watched from in front of its garage. Reset fits the circuit between the HUD panels. Both views show each circuit the right way round, in the official map's orientation. Manual camera changes survive view switches. Telemetry and race events are available in the right-hand HUD. The 3D scene is freed after 30 seconds in 2D and returns with the same view. After a graphics failure, **Try 3D again** restarts it.
+Replays remember the last selected 2D or 3D view, defaulting to 2D on a first visit. The button at the top right switches views without resetting playback; its label names the view it opens. Phones, tablets and small windows get the 2D view only, because 3D asks too much of their graphics chips; there the map stays at the top, with drivers and events in two tabs below it. In 3D, drag to orbit, right-drag to pan, scroll to zoom, and click a car or timing row to follow a driver from behind the car; a parked car is watched from in front of its garage. Reset fits the circuit between the panels. Both views show each circuit the right way round, in the official map's orientation. Manual camera changes survive view switches. Telemetry and events are in the panel on the right. The 3D scene is freed after 30 seconds in 2D and returns with the same view. After a graphics failure, **Try 3D again** restarts it.
 
 The world follows the recorded weather and race-local time at the replay cursor, including backward seeks. The sun and sky are oriented to true north, night races are floodlit, and rain wets the track and raises spray. Kerbs follow detected corners, with kerb colours and verges set per venue. Mapped surroundings use current OpenStreetMap features for every replay year, and mapped grandstands become seated stands with crowds. Ground, vegetation and buildings follow each venue's setting; missing building heights, façades, trees, parked cars and boats are estimated. Bridges have decks, while tunnels, ferry routes and planned roads are left out.
 
@@ -85,7 +84,7 @@ Pit lanes have a speed-limit zone, team garages, pit boxes and pit stops with cr
 
 Cars use `public/models/f1-car.glb`, loaded only in 3D, with three levels of detail of about 25,000, 8,000 and 1,600 triangles. They are real size (5.6 m) close up and enlarged in the overview. Model and texture credits are in `public/models/CREDITS.md` and `public/textures/CREDITS.md`.
 
-The renderer uses WebGPU when available and falls back to WebGL2. Plain HTTP LAN addresses use WebGL2; archive integrity checks also work there without the secure-context Web Crypto API. The 3D engine runs in a web worker, or on the page where the browser cannot draw from a worker. It starts loading when the 3D button is hovered, focused or pressed, while the 2D map and playback keep running, then fades from a matching top view. With reduced motion enabled, the switch is a plain fade. It stops drawing when idle or in 2D.
+The renderer uses WebGPU when available and falls back to WebGL2. Plain HTTP LAN addresses use WebGL2; archive integrity checks also work there without the secure-context Web Crypto API. The 3D engine runs in a web worker, or on the page where the browser cannot draw from a worker. It starts loading when the 3D button is hovered, focused or pressed, while the 2D map and playback keep running, then fades from a matching top view. With reduced motion enabled, the switch is a plain fade. It stops drawing when idle or in 2D. The drawing buffer is capped at 5 million pixels, so 4K and 5K screens show an enlarged picture. When frames average below about 56 per second, resolution and then contact shading are reduced, and they return once there is room. On faster screens a smaller reduction keeps frames at the screen's own rate. Overlapping mapped buildings are drawn 0.4 m apart so their walls do not flicker.
 
 ## Archive format
 

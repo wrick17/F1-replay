@@ -36,17 +36,7 @@ const ReplayRoutePage = lazy(() =>
 
 createRoot(container).render(
   <React.StrictMode>
-    <Suspense
-      fallback={
-        route === "replay" ? (
-          <main className="p-8">
-            <output>Loading F1 Replay…</output>
-          </main>
-        ) : (
-          <SiteLoading />
-        )
-      }
-    >
+    <Suspense fallback={route === "replay" ? null : <SiteLoading />}>
       {route === "replay" ? (
         <ReplayRoutePage />
       ) : route === "legacy-replay-redirect" ? (

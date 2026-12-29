@@ -37,19 +37,16 @@ describe("EventsPanel", () => {
         currentRadio: null,
         onPlayRadio: () => undefined,
         onStopRadio: () => undefined,
-        hasEvents: true,
-        legendCollapsed: false,
-        shortcutsCollapsed: false,
-        onToggleLegendCollapsed: () => undefined,
-        onToggleShortcutsCollapsed: () => undefined,
         onSelectEvent: () => undefined,
       }),
     );
-    const eventButtonStart = markup.indexOf('aria-label="radio: Box this lap"');
+    const eventButtonStart = markup.indexOf('<button type="button"');
     const eventButtonEnd = markup.indexOf("</button>", eventButtonStart);
 
     expect(eventButtonStart).toBeGreaterThanOrEqual(0);
-    expect(markup.slice(eventButtonStart, eventButtonEnd)).not.toContain("<button");
+    const eventButton = markup.slice(eventButtonStart, eventButtonEnd);
+    expect(eventButton).toContain("Box this lap");
+    expect(eventButton.lastIndexOf("<button")).toBe(0);
     expect(markup).toContain('aria-label="Play team radio"');
   });
 });

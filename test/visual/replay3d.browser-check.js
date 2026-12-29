@@ -40,12 +40,12 @@ async function checkReplay3D() {
   // WebGPU validation errors arrive asynchronously after a submitted frame.
   await new Promise((resolve) => setTimeout(resolve, 2000));
   check(mode() === "3d" && document.querySelector(".replay-spatial canvas"), "3D failed after GPU validation");
-  check(button("Switch to 2D view").textContent.trim() === "3D", "Mode button must show only3D");
-  check(document.querySelector(".game-inspector"), "3D entry must show the data inspector");
+  check(button("Switch to 2D view").textContent.trim() === "2D view", "Mode button must name the view it opens");
+  check(document.querySelector(".replay-inspector"), "3D entry must show the data inspector");
   check(timeline().value === time, "Switching to 3D changed the paused replay time");
-  check(document.querySelector(".replay-flat").inert, "Hidden 2D markers must not receive focus");
+  check(document.querySelector(".replay-flat[inert]"), "Hidden 2D markers must not receive focus");
   click("Hide replay panels");
-  await waitFor(() => !document.querySelector(".game-tower"), "Panels did not hide");
+  await waitFor(() => document.querySelector(".replay-hud").inert, "Panels did not hide");
   click("Show replay panels");
   click("Switch to 2D view");
   await waitFor(() => mode() === "2d", "Could not return to 2D");
@@ -70,5 +70,5 @@ async function checkReplay3D() {
   // The page keeps the scene for 30 s after leaving 3D; background tabs run timers late.
   await waitFor(() => document.querySelectorAll(".replay-spatial canvas").length === 0, "View changes leaked canvases", 45000);
   check(document.documentElement.scrollWidth <= window.innerWidth + 1, "Page overflows horizontally");
-  return { passed: true, viewport: [window.innerWidth, window.innerHeight], checks: "default 2D, current-mode label, deferred canvas, real render frames, paused time, continuous playback, speed, panel visibility, hidden focus, repeated toggle, overflow" };
+  return { passed: true, viewport: [window.innerWidth, window.innerHeight], checks: "default 2D, mode button label, deferred canvas, real render frames, paused time, continuous playback, speed, panel visibility, hidden focus, repeated toggle, overflow" };
 }

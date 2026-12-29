@@ -21,10 +21,10 @@ const locationNote = (status: TrackViewProps["driverStates"][number]["locationSt
 
 const TrackBase = memo(({ pathD, pitD }: { pathD: string; pitD: string }) => (
   <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-    <path d={pathD} stroke="#080d12" strokeWidth="15" />
-    <path d={pathD} stroke="#d04444" strokeWidth="5" />
+    <path d={pathD} stroke="#05080c" strokeWidth="15" />
+    <path d={pathD} stroke="#b3b9bf" strokeWidth="5" />
     {pitD && (
-      <path data-pit-lane="true" d={pitD} stroke="#497b90" strokeWidth="4" strokeDasharray="9 5">
+      <path data-pit-lane="true" d={pitD} stroke="#6b757f" strokeWidth="3.5" strokeDasharray="9 5">
         <title>Pit lane</title>
       </path>
     )}
@@ -133,6 +133,8 @@ export const TrackView = ({
   const [mapVisibleBounds, setMapVisibleBounds] = useState<ReturnType<
     typeof mapScreenBounds2D
   > | null>(null);
+  /** Enlarges cars and names on a small map, so that they keep their size on the screen. */
+  const [markerScale, setMarkerScale] = useState(1);
   // biome-ignore lint/correctness/useExhaustiveDependencies: A new viewBox needs its screen transform measured after layout.
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -140,6 +142,7 @@ export const TrackView = ({
     const measure = () => {
       const matrix = svg.getScreenCTM();
       if (!matrix) return;
+      setMarkerScale(Math.min(3, Math.max(1, 1 / (Math.hypot(matrix.a, matrix.b) || 1))));
       const next = mapScreenBounds2D(matrix, window.innerWidth, window.innerHeight);
       if (next)
         setMapVisibleBounds((previous) =>
@@ -215,49 +218,79 @@ export const TrackView = ({
     Math.max(labelText.length * 6.5 + 24, 110),
     Math.max(bounds.width, 200),
   );
+  const labelScale = Math.min(markerScale, Math.max(1, bounds.width / labelWidth));
+  const labelHalf = (labelWidth / 2) * labelScale;
   const labelX = active
     ? Math.max(
-        bounds.minX - VIEWBOX_PADDING + labelWidth / 2 + 8,
-        Math.min(bounds.maxX + VIEWBOX_PADDING - labelWidth / 2 - 8, active.point.x),
+        bounds.minX - VIEWBOX_PADDING + labelHalf + 8,
+        Math.min(bounds.maxX + VIEWBOX_PADDING - labelHalf - 8, active.point.x),
       )
     : 0;
-  const labelY = active ? Math.max(bounds.minY - VIEWBOX_PADDING + 20, active.point.y - 43) : 0;
+  const labelY = active
+    ? Math.max(bounds.minY - VIEWBOX_PADDING + 20 * labelScale, active.point.y - 43 * labelScale)
+    : 0;
 
-  const visibleLabels = new Set<number>();
+  /** Where each shown caption starts, from the middle of its dot. */
+  const captions = new Map<number, 9 | -58>();
   const occupied = active
-    ? [{ x: labelX - labelWidth / 2, y: labelY - 14, width: labelWidth, height: 28 }]
+    ? [
+        {
+          x: labelX - labelHalf,
+          y: labelY - 14 * labelScale,
+          width: labelHalf * 2,
+          height: 28 * labelScale,
+        },
+      ]
     : [];
-  // ponytail: at most 20 cars; hide crowded captions and keep every dot focusable instead of moving labels.
+  // ponytail: at most 20 cars; a caption goes right or left of its dot, or away when both sides are taken.
   for (const entry of [...entries].sort(
     (a, b) =>
       Number(b.driverNumber === activeDriver) - Number(a.driverNumber === activeDriver) ||
       Number(b.selected) - Number(a.selected) ||
       (a.state.racePosition ?? 99) - (b.state.racePosition ?? 99),
   )) {
-    const box = { x: entry.point.x + 9, y: entry.point.y - 10, width: 49, height: 20 };
-    if (
-      occupied.some(
-        (other) =>
-          box.x < other.x + other.width + 3 &&
-          box.x + box.width + 3 > other.x &&
-          box.y < other.y + other.height + 3 &&
-          box.y + box.height + 3 > other.y,
+    for (const side of [9, -58] as const) {
+      const box = {
+        x: entry.point.x + side * markerScale,
+        y: entry.point.y - 10 * markerScale,
+        width: 49 * markerScale,
+        height: 20 * markerScale,
+      };
+      if (
+        box.x < bounds.minX - VIEWBOX_PADDING ||
+        box.x + box.width > bounds.maxX + VIEWBOX_PADDING ||
+        occupied.some(
+          (other) =>
+            box.x < other.x + other.width + 3 &&
+            box.x + box.width + 3 > other.x &&
+            box.y < other.y + other.height + 3 &&
+            box.y + box.height + 3 > other.y,
+        ) ||
+        entries.some(
+          (other) =>
+            other !== entry &&
+            Math.abs(other.point.y - entry.point.y) < 15 * markerScale &&
+            other.point.x > box.x - 7 * markerScale &&
+            other.point.x < box.x + box.width + 7 * markerScale,
+        )
       )
-    )
-      continue;
-    occupied.push(box);
-    visibleLabels.add(entry.driverNumber);
+        continue;
+      occupied.push(box);
+      captions.set(entry.driverNumber, side);
+      break;
+    }
   }
 
   const viewBox = `${bounds.minX - VIEWBOX_PADDING} ${bounds.minY - VIEWBOX_PADDING} ${Math.max(bounds.width, 1) + VIEWBOX_PADDING * 2} ${Math.max(bounds.height, 1) + VIEWBOX_PADDING * 2}`;
 
   return (
     <div className={`relative ${className ?? ""}`}>
-      {/* Thousands of shapes: kept out of the inert layer, which restyles all it contains. */}
+      {/* Thousands of shapes: kept out of the inert layer, which restyles all it contains, and on a
+          layer of their own, so that moving cars do not repaint them. */}
       {surroundings && (
         <svg
           style={{ overflow: "visible" }}
-          className="pointer-events-none absolute inset-0 h-full w-full"
+          className="pointer-events-none absolute inset-0 h-full w-full will-change-transform"
           viewBox={viewBox}
           preserveAspectRatio="xMidYMid meet"
           aria-hidden="true"
@@ -283,7 +316,7 @@ export const TrackView = ({
             // biome-ignore lint/a11y/useSemanticElements: SVG has no native button; keyboard activation and focus are provided
             <g
               key={entry.driverNumber}
-              transform={`translate(${entry.point.x}, ${entry.point.y})`}
+              transform={`translate(${entry.point.x}, ${entry.point.y}) scale(${markerScale})`}
               tabIndex={0}
               role="button"
               onClick={() => setFocusedDriver(entry.driverNumber)}
@@ -308,30 +341,31 @@ export const TrackView = ({
                 strokeWidth="2"
                 strokeDasharray={entry.state.locationStatus === "stale" ? "3 2" : undefined}
               />
-              {visibleLabels.has(entry.driverNumber) && (
-                <g data-track-caption={entry.driverNumber}>
+              {captions.has(entry.driverNumber) && (
+                <g
+                  data-track-caption={entry.driverNumber}
+                  transform={`translate(${captions.get(entry.driverNumber)}, 0)`}
+                >
                   <rect
-                    x="9"
                     y="-10"
                     width="49"
                     height="20"
-                    rx="4"
-                    fill="#101722"
+                    fill="#0b0e12"
                     fillOpacity="0.92"
                     stroke={
                       entry.selected || entry.driverNumber === activeDriver
                         ? entry.state.color
-                        : "#344052"
+                        : "none"
                     }
                   />
                   <text
-                    x="33.5"
+                    x="24.5"
                     y="3.5"
                     fill="#f8fafc"
                     fontSize="10"
                     fontWeight="650"
                     textAnchor="middle"
-                    fontFamily="ui-sans-serif, system-ui, sans-serif"
+                    fontFamily="'Saira', 'Segoe UI', sans-serif"
                     pointerEvents="none"
                   >
                     {entry.state.racePosition ?? "–"} {entry.name.slice(0, 3)}
@@ -344,33 +378,33 @@ export const TrackView = ({
             <g pointerEvents="none" data-track-detail={active.driverNumber}>
               <line
                 x1={active.point.x}
-                y1={active.point.y - 9}
+                y1={active.point.y - 9 * markerScale}
                 x2={labelX}
-                y2={labelY + 14}
+                y2={labelY + 14 * labelScale}
                 stroke={active.state.color}
-                strokeWidth="1.5"
+                strokeWidth={1.5 * labelScale}
               />
-              <rect
-                x={labelX - labelWidth / 2}
-                y={labelY - 14}
-                width={labelWidth}
-                height="28"
-                rx="6"
-                fill="#080d15"
-                stroke={active.state.color}
-                strokeWidth="1.5"
-              />
-              <text
-                x={labelX}
-                y={labelY + 4}
-                fill="#fff"
-                fontSize="11"
-                fontWeight="600"
-                textAnchor="middle"
-                fontFamily="ui-sans-serif, system-ui, sans-serif"
-              >
-                {labelText}
-              </text>
+              <g transform={`translate(${labelX}, ${labelY}) scale(${labelScale})`}>
+                <rect
+                  x={-labelWidth / 2}
+                  y="-14"
+                  width={labelWidth}
+                  height="28"
+                  fill="#0b0e12"
+                  stroke={active.state.color}
+                  strokeWidth="1.5"
+                />
+                <text
+                  y="4"
+                  fill="#fff"
+                  fontSize="11"
+                  fontWeight="600"
+                  textAnchor="middle"
+                  fontFamily="'Saira', 'Segoe UI', sans-serif"
+                >
+                  {labelText}
+                </text>
+              </g>
             </g>
           )}
         </svg>

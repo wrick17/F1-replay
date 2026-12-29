@@ -1,13 +1,13 @@
 import {
   Loader2,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import type { ControlsBarProps } from "../types/replay.types";
 import { formatTime } from "../utils/format.util";
@@ -46,14 +46,9 @@ export const ControlsBar = ({
   const radioTooltip = radioEnabled ? "Disable team radio" : "Enable team radio";
   const expandTooltip = expanded ? "Collapse timeline" : "Expand timeline";
   return (
-    <div className="flex w-full flex-col gap-2 rounded-xl border border-white/20 bg-white/5 p-4 text-white backdrop-blur-xl">
-      {/* Timeline row: time | slider | time | expand */}
-      <div
-        className={`mt-4 flex min-w-0 gap-3 text-xs text-white/60 ${expanded ? "items-end" : "items-center"}`}
-      >
-        <span className="shrink-0 font-mono text-xs tabular-nums text-white/50">
-          {formatTime(currentTimeMs - startTimeMs)}
-        </span>
+    <div className="replay-controls">
+      <div className="replay-times">
+        <span>{formatTime(currentTimeMs - startTimeMs)}</span>
         <div className="min-w-0 flex-1">
           <TimelineSlider
             currentTimeMs={currentTimeMs}
@@ -73,117 +68,90 @@ export const ControlsBar = ({
             onMarkerClick={onMarkerClick}
           />
         </div>
-        <span className="shrink-0 font-mono text-xs tabular-nums text-white/50">
-          {formatTime(endTimeMs - startTimeMs)}
-        </span>
+        <span>{formatTime(endTimeMs - startTimeMs)}</span>
       </div>
 
-      {/* Controls row: play | skip back | interval | skip fwd | buffering ... speed | radio | expand */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Play/Pause */}
+      <div className="replay-row">
         <button
           type="button"
-          className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white transition ${
-            canPlay ? "bg-[#E10600] hover:bg-[#ff1801]" : "bg-white/10"
-          }`}
+          className="replay-button is-main"
           onClick={onTogglePlay}
           disabled={!canPlay}
           aria-label={canPlay ? (isPlaying ? "Pause replay" : "Play replay") : "Replay loading"}
         >
           {canPlay ? (
             isPlaying ? (
-              <Pause size={18} />
+              <Pause size={18} fill="currentColor" />
             ) : (
-              <Play size={18} />
+              <Play size={18} fill="currentColor" />
             )
           ) : (
             <Loader2 size={18} className="animate-spin" />
           )}
         </button>
-
-        {/* Skip back */}
         <Tooltip content="Skip back">
           <button
             type="button"
+            className="replay-button"
             onClick={onSkipBack}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/70 transition hover:bg-white/15 hover:text-white"
             aria-label="Skip back"
           >
             <SkipBack size={16} />
           </button>
         </Tooltip>
-
-        {/* Skip interval toggle */}
         <Tooltip content="Change skip interval">
           <button
             type="button"
+            className="replay-button"
             onClick={onCycleSkipInterval}
-            className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-white/10 px-2.5 text-xs font-medium text-white/70 transition hover:bg-white/15 hover:text-white"
-            aria-label="Change skip interval"
+            aria-label={`Skip interval ${skipIntervalLabel}`}
           >
             {skipIntervalLabel}
           </button>
         </Tooltip>
-
-        {/* Skip forward */}
         <Tooltip content="Skip forward">
           <button
             type="button"
+            className="replay-button"
             onClick={onSkipForward}
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white/70 transition hover:bg-white/15 hover:text-white"
             aria-label="Skip forward"
           >
             <SkipForward size={16} />
           </button>
         </Tooltip>
+        {isBuffering && <output className="site-muted">Buffering</output>}
 
-        {isBuffering && <span className="text-xs text-white/50">Buffering...</span>}
-
-        {/* Right-aligned group */}
-        <div className="ml-auto flex items-center gap-2">
-          {/* Consolidated speed button */}
+        <div>
           <Tooltip content="Cycle playback speed">
             <button
               type="button"
+              className="replay-button"
               onClick={onCycleSpeed}
-              className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-white/10 px-2.5 text-xs font-medium text-white/70 transition hover:bg-white/15 hover:text-white"
               aria-label="Cycle playback speed"
             >
               {speed}x
             </button>
           </Tooltip>
-
-          {/* Radio toggle */}
           {hasTeamRadio && (
             <Tooltip content={radioTooltip}>
               <button
                 type="button"
+                className="replay-button"
                 onClick={onRadioToggle}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                  radioEnabled
-                    ? "bg-blue-500/20 text-blue-300 hover:bg-blue-500/30"
-                    : "bg-white/10 text-white/50 hover:bg-white/15"
-                }`}
                 aria-label={radioTooltip}
               >
                 {radioEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
               </button>
             </Tooltip>
           )}
-
-          {/* Expand/collapse timeline */}
           <Tooltip content={expandTooltip}>
             <button
               type="button"
+              className="replay-button"
               onClick={onToggleExpanded}
-              className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-                expanded
-                  ? "bg-white/20 text-white hover:bg-white/25"
-                  : "bg-white/10 text-white/50 hover:bg-white/15"
-              }`}
               aria-label={expandTooltip}
             >
-              {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              {expanded ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
             </button>
           </Tooltip>
         </div>

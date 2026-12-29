@@ -4,9 +4,8 @@ import {
   ReplayGameHUD,
   type ReplayGameHUDProps,
 } from "../../src/modules/replay/components/ReplayGameHUD";
-import { getReplayEnvironment } from "../../src/modules/replay/utils/replayEnvironment.util";
 
-test("game HUD uses leader lap, recorded local time and past events, retaining controls when hidden", () => {
+test("game HUD shows the leader lap, past events only and which driver is followed", () => {
   const now = Date.parse("2026-07-05T14:30:00Z");
   const leader = {
     driverNumber: 63,
@@ -31,39 +30,21 @@ test("game HUD uses leader lap, recorded local time and past events, retaining c
     ],
     currentTimeMs: now,
     startTimeMs: now - 60_000,
-    isPlaying: false,
-    weather: null,
-    environment: getReplayEnvironment(now, "+01:00", null),
-    meetingName: "British Grand Prix",
-    sessionType: "Race",
-    panelsVisible: true,
     onSeek: () => {},
-    controls: <div>CONTROLS SLOT</div>,
     telemetryPanel: <div>TELEMETRY SLOT</div>,
     eventsPanel: <div>EVENTS SLOT</div>,
-    onShowPanels: () => {},
     followDriver: 63,
     onFollowDriver: () => {},
   };
   const html = renderToStaticMarkup(<ReplayGameHUD {...props} />);
   expect(html).toContain("PAST EVENT");
   expect(html).not.toContain("FUTURE EVENT");
-  expect(html).toContain("15:30");
-  expect(html).toContain("Following RUS");
   expect(html).toContain("Medium tyres");
+  expect(html).toContain("Stop following George Russell, position 1");
   expect(html).toContain("TELEMETRY SLOT");
   expect(html).toContain("EVENTS SLOT");
-  expect(html).toContain('aria-label="Driver telemetry inspector"');
-  expect(html).toMatch(/game-tower-lap[^>]*>LAP\s*<b>1<\/b>/);
+  expect(html).toContain(">Lap 1<");
   const overview = renderToStaticMarkup(<ReplayGameHUD {...props} followDriver={null} />);
-  expect(overview).toContain("Leader telemetry");
-  expect(overview).toContain("<strong>George Russell</strong>");
   expect(overview).not.toContain("Stop following");
-  const hidden = renderToStaticMarkup(<ReplayGameHUD {...props} panelsVisible={false} />);
-  expect(hidden).not.toContain("Race classification");
-  expect(hidden).toContain("CONTROLS SLOT");
-  expect(hidden).toContain("Race events</button>");
-  expect(hidden).toContain("Telemetry</button>");
-  const unknown = renderToStaticMarkup(<ReplayGameHUD {...props} rows={[]} />);
-  expect(unknown).toMatch(/game-tower-lap[^>]*>LAP\s*<b>—<\/b>/);
+  expect(renderToStaticMarkup(<ReplayGameHUD {...props} rows={[]} />)).toContain(">Lap –<");
 });

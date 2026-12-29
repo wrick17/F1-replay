@@ -62,19 +62,26 @@ export const StageMap = ({
       aria-hidden="true"
       style={{ "--foot": `${layout.foot}px` } as React.CSSProperties}
     >
-      <svg viewBox={viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        {circuit.map && (
+      {/* A layer of its own, so that drawing the track line does not redraw the map. */}
+      {circuit.map && (
+        <svg
+          key={circuitKey}
+          className={loadedKey === circuitKey ? "home-map-land is-loaded" : "home-map-land"}
+          viewBox={viewBox}
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+        >
           <image
-            key={circuitKey}
             href={getMapUrl(circuitKey)}
             x={circuit.map[0]}
             y={circuit.map[1]}
             width={circuit.map[2]}
             height={circuit.map[3]}
-            className={loadedKey === circuitKey ? "is-loaded" : undefined}
             onLoad={() => setLoadedKey(circuitKey)}
           />
-        )}
+        </svg>
+      )}
+      <svg viewBox={viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
         {!circuit.map && <path className="home-map-ground" d={circuit.d} strokeWidth={line * 16} />}
         <path className="home-map-bed" d={circuit.d} strokeWidth={line * 2.8} />
         <path
