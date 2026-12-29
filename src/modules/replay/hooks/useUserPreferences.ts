@@ -7,8 +7,10 @@ type UserPreferences = {
   soundEnabled: boolean;
   volume: number;
   assists: boolean;
-  /** The 3D camera rides on the followed or driven car. */
+  /** The 3D camera rides on the followed car. */
   onboard: boolean;
+  /** The same for the driven car. */
+  driveOnboard: boolean;
   speed: number;
   skipIntervalMs: number;
   radioEnabled: boolean;
@@ -21,6 +23,7 @@ const DEFAULTS: UserPreferences = {
   volume: 0.6,
   assists: true,
   onboard: false,
+  driveOnboard: true,
   speed: 1,
   skipIntervalMs: 10_000,
   radioEnabled: true,
@@ -45,6 +48,7 @@ const loadPrefs = (): UserPreferences => {
       volume,
       assists: parsed.assists !== false,
       onboard: parsed.onboard === true,
+      driveOnboard: parsed.driveOnboard !== false,
       view,
     };
   } catch {
@@ -115,6 +119,8 @@ export const useUserPreferences = () => {
     assists: prefs.assists,
     onboard: prefs.onboard,
     toggleOnboard: () => update({ onboard: !prefsRef.current.onboard }),
+    driveOnboard: prefs.driveOnboard,
+    toggleDriveOnboard: () => update({ driveOnboard: !prefsRef.current.driveOnboard }),
     toggleAssists: () => update({ assists: !prefsRef.current.assists }),
     speed: prefs.speed,
     skipIntervalMs: prefs.skipIntervalMs,

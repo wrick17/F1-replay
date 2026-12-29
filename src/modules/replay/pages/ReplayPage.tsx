@@ -831,8 +831,8 @@ export const ReplayPage = ({ dev = false }: { dev?: boolean }) => {
               driving={driving}
               assists={prefs.assists}
               onAssists={prefs.toggleAssists}
-              onboard={prefs.onboard}
-              onOnboard={prefs.toggleOnboard}
+              onboard={driving === null ? prefs.onboard : prefs.driveOnboard}
+              onOnboard={driving === null ? prefs.toggleOnboard : prefs.toggleDriveOnboard}
               onDrive={handleDrive}
               savedViewRef={savedView3DRef}
               approachRef={approachRef}
