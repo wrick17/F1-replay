@@ -3,8 +3,8 @@ import type { AudioCar } from "./audio.types";
 
 /** Speed in each gear at `TOP_RPM`, m/s: the gearbox of the driving game. */
 const GEARS = [27, 38, 48, 58, 68, 78, 88, 98];
-const TOP_RPM = 12_000;
-const IDLE_RPM = 4_200;
+export const TOP_RPM = 12_000;
+export const IDLE_RPM = 4_200;
 const UPSHIFT_RPM = 11_500;
 const DOWNSHIFT_RPM = 9_900;
 const POWER_PER_KG = 840;

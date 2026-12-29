@@ -56,30 +56,35 @@ export const installSynth = (layout: SynthLayout) => {
 
   /*
    * One engine cycle, two turns of the crank, as a sum of harmonics. A V6 fires six times in it:
-   * the sixth harmonic is rpm / 60 * 3. The banks do not fire evenly and no two cylinders are
-   * alike, which gives the half orders in between and with them the growl.
+   * the sixth harmonic is rpm / 60 * 3. Its 90 degree banks take turns after 90 and 150 degrees, so
+   * the third harmonic, one bank of three by itself, is nearly as strong. The levels are measured
+   * on onboard recordings: a clean tone, with all other orders far below it.
    */
   const TABLE = 4096;
   const HARMONICS = [44, 64, 90, 128, 180, 256, 360, 512, 720];
   const sine = Float32Array.from({ length: TABLE }, (_, i) => Math.sin((TAU * i) / TABLE));
-  const firing = [0, 0.151, 0.3333, 0.4843, 0.6667, 0.8177];
-  const strength = [1, 0.93, 1.06, 0.98, 0.9, 1.04];
-  const buildTables = (tilt: number, corner: number, uneven: number) => {
+  const CYLINDERS = 6;
+  /** The two orders below the banks, 160 and 320 Hz at full revs, give the engine its depth. */
+  const DEPTH = 0.1;
+  const firing = [0, 0.125, 0.3333, 0.4583, 0.6667, 0.7917];
+  const strength = [1, 0.95, 1.04, 0.98, 0.94, 1.03];
+  /** `bank` and `odd`: how loud one bank, and each cylinder's own difference, are to the firing. */
+  const buildTables = (tilt: number, corner: number, bank: number, odd: number) => {
     const wave = new Float32Array(TABLE);
     let from = 1;
     const tables = HARMONICS.map((harmonics) => {
       for (let k = from; k <= harmonics; k++) {
         let re = 0;
         let im = 0;
-        for (let j = 0; j < 6; j++) {
-          const even = j / 6;
-          const at = TAU * k * (even + (firing[j] - even) * uneven);
-          const push = 1 + (strength[j] - 1) * uneven;
-          re += push * Math.cos(at);
-          im -= push * Math.sin(at);
+        for (let j = 0; j < CYLINDERS; j++) {
+          re += strength[j] * Math.cos(TAU * k * firing[j]);
+          im -= strength[j] * Math.sin(TAU * k * firing[j]);
         }
-        const roll = (k / 6) ** -tilt / (1 + (k / corner) ** 2);
-        const level = (Math.hypot(re, im) / 6) * roll;
+        const order = k / CYLINDERS;
+        const share =
+          k % CYLINDERS === 0 ? 1 : k % (CYLINDERS / 2) === 0 ? bank : k < 3 ? DEPTH : odd;
+        // Below the firing tone the orders stay level, or the slowest would drown the rest.
+        const level = (share * Math.max(order, 0.5) ** -tilt) / (1 + (k / corner) ** 2);
         if (level < 1e-6) continue;
         // A steep rise and a slow fall; pulses alike on both sides lose their treble when they clip.
         const phase = Math.round((Math.atan2(-im, re) / TAU + 1) * TABLE);
@@ -94,8 +99,8 @@ export const installSynth = (layout: SynthLayout) => {
     return tables;
   };
   /** Under load hard pulses, off the throttle soft and duller ones. */
-  const pulling = buildTables(0.45, 95, 1.3);
-  const coasting = buildTables(0.95, 50, 1.5);
+  const pulling = buildTables(1.5, 60, 0.37, 0.06);
+  const coasting = buildTables(1.65, 40, 0.3, 0.09);
 
   /** All that changes while playing. A context lives longer than its mixers, and two may overlap. */
   const createSynth = () => {
@@ -287,7 +292,7 @@ export const installSynth = (layout: SynthLayout) => {
       // Rounding can carry a stopping car just below zero, which has no root.
       const speed = Math.max(0, now[V.speed]);
       const load = clamp(now[V.load], 0, 1);
-      const revs = now[V.rpm] / 12000;
+      const revs = now[V.rpm] / 19000;
       const behind = now[V.behind];
       const gateStep = (v.leaving ? -1 : 1) / (FADE_SECONDS * sampleRate);
 
@@ -345,10 +350,10 @@ export const installSynth = (layout: SynthLayout) => {
       const air = pole(now[V.cutoff]);
       const warmth = pole(55);
       // The exhaust points backwards; from the front the car is duller, and its turbo is heard.
-      const exhaust = (0.82 + 0.18 * behind) * (0.3 + 0.7 * revs);
-      const edge = 0.52 + 0.25 * behind;
-      const body = 0.2 + 0.18 * revs;
-      const rasp = 0.75 * (0.25 + 0.75 * pull) * revs;
+      const exhaust = 0.6 * (0.82 + 0.18 * behind) * (0.3 + 0.7 * revs);
+      const edge = 0.4 + 0.22 * behind;
+      const body = 0.5 + 0.33 * revs;
+      const rasp = 1.5 * (0.25 + 0.75 * pull) * revs;
       const roll = 0.16 * (speed / 85) ** 1.5 * (1 + 0.5 * now[V.wet]);
       const spray = now[V.wet] * 0.12 * (speed / 85);
       const loose = now[V.loose] * 0.8 * clamp(speed / 25, 0, 1);
@@ -356,7 +361,7 @@ export const installSynth = (layout: SynthLayout) => {
       const squealing = skid * 0.16 * (1 - clamp(now[V.loose] * 2, 0, 1));
       const kerb = now[V.kerb] * clamp(speed / 15, 0, 1);
       const whistleTurn = ((2300 + 4200 * v.spool) * doppler) / sampleRate;
-      const whineTurn = ((now[V.rpm] / 60) * 7.3 * doppler) / sampleRate;
+      const whineTurn = ((now[V.rpm] / 60) * 4.6 * doppler) / sampleRate;
       const gearsTurn = (speed * 24.5 * doppler) / sampleRate;
       const whistleLevel = 0.011 * v.spool * (1.2 - 0.5 * behind) * audible(whistleTurn);
       const whineLevel =
@@ -377,12 +382,12 @@ export const installSynth = (layout: SynthLayout) => {
         v.phase += turn;
         if (v.phase >= 1) v.phase -= 1;
         amount += amountStep;
-        // No two explosions are equally strong or on time, so the tone is rough and not organ-like.
-        const stroke = (v.phase * 6) | 0;
+        // No two explosions are equally strong or on time. Much of it would rattle like a two-stroke.
+        const stroke = (v.phase * CYLINDERS) | 0;
         if (stroke !== v.stroke) {
           v.stroke = stroke;
-          v.bangGoal = 1 + (0.34 - 0.12 * amount) * noise();
-          v.lateGoal = 0.0065 * (1 + noise());
+          v.bangGoal = 1 + (0.16 - 0.1 * amount) * noise();
+          v.lateGoal = 0.0012 * (1 + noise());
         }
         v.late += (v.lateGoal - v.late) * bangEase;
         v.bang += (v.bangGoal - v.bang) * bangEase;
@@ -403,7 +408,7 @@ export const installSynth = (layout: SynthLayout) => {
         if (popChance > 0 && chance() < popChance) v.pop = 0.35 + 0.65 * chance();
         v.pop *= popFade;
         let fire = pulse * (1.7 + 1.5 * amount) + hiss * rasp * (0.25 + Math.abs(pulse) * 2.2);
-        fire = (fire / (1 + 0.55 * Math.abs(fire))) * cut + v.pop * hiss * 1.5;
+        fire = (fire / (1 + 0.22 * Math.abs(fire))) * cut + v.pop * hiss * 1.5;
         // The resonances stay where they are while the revs run through them. The lowest is the body.
         v.a0 += f0 * v.b0;
         v.b0 += f0 * (fire - v.a0 - 0.6 * v.b0);

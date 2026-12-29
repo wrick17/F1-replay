@@ -1,6 +1,6 @@
 import { clamp } from "../services/carTelemetry.service";
 import type { AudioCamera, AudioCar, AudioFrame, AudioPlace } from "./audio.types";
-import { type CarSound, createCarSound, updateCarSound } from "./carSound.util";
+import { type CarSound, createCarSound, IDLE_RPM, TOP_RPM, updateCarSound } from "./carSound.util";
 
 /** Everything the mixer decides, without Web Audio. Distances in metres, levels as amplitudes. */
 
@@ -60,6 +60,12 @@ export const SCENE = {
   contacts: 9,
 } as const;
 export const PLAN_SIZE = SLOTS * VOICE_SIZE + SCENE.contacts + CONTACTS * 4;
+
+/**
+ * The engine sounds higher than it turns: 12,000 rpm in the telemetry are heard as 19,000, the revs
+ * of the engines that made the sport's sound, and tickover as 6,000.
+ */
+export const heardRpm = (rpm: number) => 6_000 + ((rpm - IDLE_RPM) / (TOP_RPM - IDLE_RPM)) * 13_000;
 
 const unit = (value: number) => clamp(value, 0, 1);
 const smoothstep = (value: number, from: number, to: number) => {
@@ -175,7 +181,7 @@ export const createMixPlan = () => {
     const [left, right] = panGains(sideOf(camera, car, distance));
     const level = CAR_LEVEL * levelAt(distance) * attention(camera.heightM);
     out[at + VOICE.serial] = slot.serial;
-    out[at + VOICE.rpm] = sound.rpm;
+    out[at + VOICE.rpm] = heardRpm(sound.rpm);
     out[at + VOICE.load] = sound.load;
     out[at + VOICE.speed] = Math.abs(car.speed);
     out[at + VOICE.left] = level * left;
@@ -219,7 +225,7 @@ export const createMixPlan = () => {
     out[sceneAt + SCENE.humLeft] = level * left;
     out[sceneAt + SCENE.humRight] = level * right;
     if (!power) return;
-    out[sceneAt + SCENE.humRpm] = rpm / power;
+    out[sceneAt + SCENE.humRpm] = heardRpm(rpm / power);
     out[sceneAt + SCENE.humCutoff] = airCutoffAt(distances / power);
   };
 
