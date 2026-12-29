@@ -1,5 +1,10 @@
 import type { CarTelemetryPayload, CarTelemetrySample } from "../types/carTelemetry.types";
-import type { OpenF1Driver, ReplaySessionData } from "../types/openf1.types";
+import type {
+  OpenF1Driver,
+  OpenF1Location,
+  ReplaySessionData,
+  TimedSample,
+} from "../types/openf1.types";
 import type { DriverRenderState, TeamBranding } from "../types/replay.types";
 import { formatTrackLabel } from "../utils/format.util";
 import { getTeamDisplayName, getTeamInitials, getTeamLogoUrl } from "../utils/teamBranding.util";
@@ -8,6 +13,7 @@ import {
   getCurrentPosition,
   interpolateLocation,
   interpolateLocationMotion,
+  isPlaceholder,
   speedWeightedProgress,
 } from "../utils/telemetry.util";
 
@@ -28,6 +34,31 @@ const calibrationCache = new WeakMap<
   ReplaySessionData,
   { points: Array<[number, number]>; value: LapCalibration | null }
 >();
+
+const measuredCache = new WeakMap<TimedSample<OpenF1Location>[], TimedSample<OpenF1Location>[]>();
+
+// Outside a race the 3D view parks a car without a fix in its garage, so its samples are kept.
+const usableLocations = (data: ReplaySessionData, driverNumber: number) => {
+  const locations = data.telemetryByDriver[driverNumber]?.locations ?? [];
+  if (data.session.session_type !== "Race") return locations;
+  let measured = measuredCache.get(locations);
+  if (!measured) {
+    measured = locations.filter((sample) => !isPlaceholder(sample));
+    measuredCache.set(locations, measured);
+  }
+  return measured;
+};
+
+/** The first recorded car position after a time, within the loaded part of the session. */
+export const getNextPositionMs = (data: ReplaySessionData, currentTimeMs: number) => {
+  const next = data.drivers.flatMap(
+    (driver) =>
+      usableLocations(data, driver.driver_number).find(
+        (sample) => sample.timestampMs > currentTimeMs,
+      )?.timestampMs ?? [],
+  );
+  return next.length ? Math.min(...next) : null;
+};
 
 const measureTrack = (points: Array<[number, number]>) => {
   const cached = trackMeasureCache.get(points);
@@ -133,12 +164,10 @@ const estimateLapLocation = (
   const points = data.trackGeometry?.points ?? [];
   if (!allowEstimate || !telemetry || points.length < 3) return null;
 
+  const locations = usableLocations(data, driverNumber);
   const previousLocation =
-    telemetry.locations[0]?.timestampMs <= currentTimeMs
-      ? findSampleAtTime(telemetry.locations, currentTimeMs)
-      : null;
-  const nextLocation =
-    telemetry.locations[previousLocation ? telemetry.locations.indexOf(previousLocation) + 1 : 0];
+    locations[0]?.timestampMs <= currentTimeMs ? findSampleAtTime(locations, currentTimeMs) : null;
+  const nextLocation = locations[previousLocation ? locations.indexOf(previousLocation) + 1 : 0];
   if (
     (previousLocation && currentTimeMs - previousLocation.timestampMs <= ESTIMATE_AFTER_GAP_MS) ||
     (nextLocation && nextLocation.timestampMs - currentTimeMs <= ESTIMATE_AFTER_GAP_MS)
@@ -195,7 +224,7 @@ export const computeDriverStates = (
   const allowEstimate = !isRedFlagActive(data, currentTimeMs);
   data.drivers.forEach((driver) => {
     const telemetry = data.telemetryByDriver[driver.driver_number];
-    const locations = telemetry?.locations ?? [];
+    const locations = usableLocations(data, driver.driver_number);
     const speedSamples = carTelemetry?.byDriver[driver.driver_number] ?? [];
     const liveMotion = interpolateLocationMotion(locations, currentTimeMs, speedSamples);
     const liveLocation = liveMotion?.location ?? null;

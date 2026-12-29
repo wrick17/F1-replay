@@ -10,7 +10,7 @@ import type { ReplayEnvironment } from "./replayEnvironment.util";
 import { pitLaneOffset3D, type ReplayPitBay3D, type ReplayPitPlan3D } from "./replayPitLane3d.util";
 import type { ReplayTrackPlan3D } from "./replayTrackPlan3d.util";
 import { roadHalfWidth, roadHeight, roadScale } from "./replayWorldContext3d.util";
-import { getCurrentStint } from "./telemetry.util";
+import { getCurrentStint, isPlaceholder } from "./telemetry.util";
 import {
   cornerKerbSections3D,
   PIT_LANE_3D,
@@ -374,10 +374,6 @@ function sampleIndex(samples: { timestampMs: number }[], time: number) {
     else hi = mid;
   }
   return Math.max(0, lo - 1);
-}
-
-function isPlaceholder(point: ReplayTelemetry["locations"][number] | undefined) {
-  return point?.x === 0 && point.y === 0;
 }
 
 function gpsSpeed(locations: ReplayTelemetry["locations"], i: number, metersPerUnit: number) {
@@ -1141,7 +1137,9 @@ export function createReplayCarMotion3D({
       let point = locations?.[index];
       // (0,0) is an absence marker. The driver-state spline and its smoothing
       // samples on both sides of the gap must never pull a car toward map zero.
-      const missing = isPlaceholder(point);
+      // An estimate from lap timing already replaces the feed, whatever its nearest samples hold.
+      const estimated = state.locationStatus === "estimated";
+      const missing = !estimated && isPlaceholder(point);
       car.placeholder = missing && !!car.pitState && data?.session?.session_type !== "Race";
       if (missing && !car.placeholder && locations) {
         // A retirement can end with zeros far from the pits. Hold the last
@@ -1160,6 +1158,7 @@ export function createReplayCarMotion3D({
         }
       }
       const edge =
+        !estimated &&
         !car.placeholder &&
         locations &&
         (missing ||

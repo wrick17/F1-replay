@@ -63,6 +63,10 @@ export const findSampleAtTime = <T extends { timestampMs: number }>(
   return items[Math.max(0, right)] ?? null;
 };
 
+/** OpenF1 sends (0,0) while a car has no position fix. */
+export const isPlaceholder = (point: Pick<OpenF1Location, "x" | "y"> | null | undefined) =>
+  point?.x === 0 && point.y === 0;
+
 const locationScaleCache = new WeakMap<
   TimedSample<OpenF1Location>[],
   { speed: CarTelemetrySample[]; value: number | null }

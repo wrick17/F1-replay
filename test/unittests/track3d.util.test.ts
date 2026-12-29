@@ -1,3 +1,4 @@
+import { computeDriverStates, getNextPositionMs } from "../../src/modules/replay/services/driverState.service";
 import { buildTrack, toReplayPlane } from "../../src/modules/replay/services/trackBuilder.service";
 import { createReplayCarMotion3D } from "../../src/modules/replay/utils/replayCarMotion3d.util";
 import { createReplayPitPlan3D, pitLaneOffset3D } from "../../src/modules/replay/utils/replayPitLane3d.util";
@@ -301,4 +302,51 @@ test("pit anchor keeps race and session boxes at the same ground positions", () 
   expect(session.bays[i].point.x).toBeCloseTo(race.bays[i].point.x, 8);
   expect(session.bays[i].point.z).toBeCloseTo(race.bays[i].point.z, 8);
  }
+});
+
+test("cars keep moving on lap timing through a long gap in race positions, in 2D and 3D", () => {
+ const radius = 2000, lapMs = 80_000;
+ const at = (timestampMs: number) => {
+  const angle = timestampMs / lapMs * Math.PI * 2;
+  return { driver_number: 1, date: "", timestampMs, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, z: 0 };
+ };
+ const zero = (timestampMs: number) => ({ ...at(timestampMs), x: 0, y: 0 });
+ const points = Array.from({ length: 200 }, (_, i) => { const { x, y } = at(i * lapMs / 200); return [x, y] as [number, number]; });
+ const data = {
+  meeting: {}, session: { session_key: 1, session_type: "Race" }, drivers: [{ driver_number: 1, team_name: "Team", team_colour: "ffffff" }],
+  telemetryByDriver: { 1: {
+   // Real samples for 90 s, nothing, then a short run without a fix.
+   locations: [...Array.from({ length: 360 }, (_, i) => at(i * 250)), ...Array.from({ length: 80 }, (_, i) => zero(600_000 + i * 250))],
+   positions: [], stints: [], laps: Array.from({ length: 12 }, (_, i) => ({ driver_number: 1, lap_number: i + 1, timestampMs: i * lapMs, date_start: "", lap_duration: lapMs / 1000, is_pit_out_lap: false })),
+  } },
+  sessionStartMs: 0, sessionEndMs: 1_000_000, teamRadios: [], overtakes: [], weather: [], raceControl: [], pits: [],
+  trackGeometry: { points, rotation: 0, source: "circuit" },
+ } as unknown as ReplaySessionData;
+ const { normalization } = buildTrack(data);
+ const trackRoute = Array.from({ length: 201 }, (_, i) => {
+  const { x, y } = at(i * lapMs / 200);
+  const p = toReplayPlane({ x: (x - normalization.offset.x) * normalization.scale, y: (y - normalization.offset.y) * normalization.scale, z: 0 });
+  const angle = i * Math.PI / 100;
+  return { point: { x: p.x, z: p.y }, tangent: { x: -Math.sin(angle), z: -Math.cos(angle) } };
+ });
+ const motion = createReplayCarMotion3D({ trackRoute, pitRoute: [], metersToWorld: 0.0006 });
+ const place = (timeMs: number) => {
+  const driverStates = computeDriverStates(data, timeMs, normalization);
+  expect(driverStates[1].locationStatus).toBe("estimated");
+  driverStates[1].position = toReplayPlane(driverStates[1].position!);
+  driverStates[1].direction = toReplayPlane(driverStates[1].direction!);
+  const pose = motion.update({ driverStates, data, environment: { timeMs, rainfall: 0 } }).get(1)!;
+  expect(Math.hypot(pose.position.x - driverStates[1].position.x, pose.position.z - driverStates[1].position.y)).toBeLessThan(0.02);
+  return { ...pose.position };
+ };
+ // Before, during and after the samples without a fix.
+ for (const timeMs of [300_000, 610_000, 700_000]) {
+  const before = place(timeMs), after = place(timeMs + 3000);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.05);
+ }
+ // The feed never reports the centre of the map as a race position.
+ data.telemetryByDriver[1].locations = [zero(0), zero(60_000), at(64_000)];
+ data.telemetryByDriver[1].laps = [];
+ expect(computeDriverStates(data, 30_000, normalization)[1]).toMatchObject({ position: null, locationStatus: "unavailable" });
+ expect(getNextPositionMs(data, 30_000)).toBe(64_000);
 });

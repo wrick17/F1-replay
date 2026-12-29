@@ -9,7 +9,7 @@ import { TelemetryPanel } from "../components/TelemetryPanel";
 import { TrackView } from "../components/TrackView";
 import type { ReplaySavedScene3D } from "../components/TrackView3D";
 import { WeatherBadge } from "../components/WeatherBadge";
-import { SKIP_INTERVAL_LABELS } from "../constants/replay.constants";
+import { SKIP_INTERVAL_LABELS, TRACK_TIME_GAP_MS } from "../constants/replay.constants";
 import { useCarTelemetryData } from "../hooks/useCarTelemetryData";
 import { useCircuitSurroundings } from "../hooks/useCircuitSurroundings";
 import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
@@ -26,9 +26,11 @@ import { useTeamRadio } from "../hooks/useTeamRadio";
 import { useTrackComputation } from "../hooks/useTrackComputation";
 import { useUserPreferences } from "../hooks/useUserPreferences";
 import { useViewTransition3D } from "../hooks/useViewTransition3D";
+import { getNextPositionMs } from "../services/driverState.service";
 import { buildTimelineEvents, getActiveOvertakes } from "../services/events.service";
 import { computeTelemetryRows } from "../services/telemetry.service";
 import { getWeatherAtTime } from "../services/weather.service";
+import { formatTime } from "../utils/format.util";
 import { getReplayEnvironment } from "../utils/replayEnvironment.util";
 import { toTrackPoints3D } from "../utils/track3d.util";
 import "../components/replay.css";
@@ -131,6 +133,20 @@ export const ReplayPage = () => {
   const estimatedPositionCount = Object.values(driverStates).filter(
     (state) => state.locationStatus === "estimated",
   ).length;
+
+  const states = Object.values(driverStates);
+  const hasNoPositions =
+    data !== null &&
+    canPlay &&
+    !replay.isBuffering &&
+    states.length > 0 &&
+    states.every(
+      ({ locationStatus }) => locationStatus === "stale" || locationStatus === "unavailable",
+    );
+  const nextPositionMs = hasNoPositions ? getNextPositionMs(data, replay.currentTimeMs) : null;
+  const showsPositionGap =
+    hasNoPositions &&
+    (nextPositionMs === null || nextPositionMs - replay.currentTimeMs > TRACK_TIME_GAP_MS);
 
   const surroundings = useCircuitSurroundings(data?.meeting.circuit_key, trackPath);
 
@@ -632,6 +648,13 @@ export const ReplayPage = () => {
         {estimatedPositionCount > 0 && (
           <output title="Raw location data is unavailable here; positions follow recorded lap timing.">
             {estimatedPositionCount} positions estimated from lap timing
+          </output>
+        )}
+        {showsPositionGap && (
+          <output>
+            {nextPositionMs === null
+              ? "No car positions were recorded for this part of the session"
+              : `No car positions were recorded until ${formatTime(nextPositionMs - sessionStartMs)}`}
           </output>
         )}
         {sceneError && !flatOnly && (
