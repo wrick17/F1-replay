@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { TeamChip } from "../../shared";
 import type { DriverRenderState, TelemetryRow, TimelineEvent } from "../types/replay.types";
@@ -42,7 +43,16 @@ export const ReplayGameHUD = ({
   return (
     <>
       <section className="replay-tower" aria-label="Race classification">
-        <div className="replay-tower-head">Lap {currentLap || "–"}</div>
+        <div className="replay-tower-head">
+          Lap {currentLap || "–"}
+          {followDriver === null ? (
+            <span>Click to follow</span>
+          ) : (
+            <button type="button" onClick={() => onFollowDriver(null)}>
+              <X size={13} aria-hidden="true" /> Stop following
+            </button>
+          )}
+        </div>
         <div className="replay-scroll">
           {rows.map((row) => {
             const following = followDriver === row.driverNumber;

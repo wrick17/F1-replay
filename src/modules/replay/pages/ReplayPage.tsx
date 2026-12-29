@@ -244,9 +244,11 @@ export const ReplayPage = () => {
     takeOver,
   } = useViewTransition3D(show3D);
   const viewToggleRef = useRef<HTMLButtonElement>(null);
+  const loadingBarRef = useRef<HTMLProgressElement>(null);
   const [loadedPercent, setLoadedPercent] = useState(0);
   const handleSceneProgress = useCallback((progress: number) => {
     viewToggleRef.current?.style.setProperty("--replay-3d-progress", String(progress));
+    if (loadingBarRef.current) loadingBarRef.current.value = progress * 100;
     // Announced in quarters, so a screen reader is not flooded.
     setLoadedPercent(Math.floor(progress * 4) * 25);
   }, []);
@@ -645,6 +647,18 @@ export const ReplayPage = () => {
         ) : (
           error && <div role="alert">{error}</div>
         )}
+        {loading3D && (
+          <div className="replay-3d-loading">
+            Loading the 3D view
+            <progress ref={loadingBarRef} aria-hidden="true" max={100} value={loadedPercent} />
+          </div>
+        )}
+        {show3D && followDriver !== null && !driverStates[followDriver]?.position && (
+          <output>
+            The camera follows {driverNames[followDriver] ?? `#${followDriver}`} once the car has a
+            recorded position
+          </output>
+        )}
         {estimatedPositionCount > 0 && (
           <output title="Raw location data is unavailable here; positions follow recorded lap timing.">
             {estimatedPositionCount} positions estimated from lap timing
@@ -697,6 +711,11 @@ export const ReplayPage = () => {
               environment={environment}
               telemetry={carTelemetry.payload}
               data={data}
+              glassSelector={
+                show3D
+                  ? `.replay-header, .replay-dock${panelsVisible ? ", .replay-tower, .replay-inspector" : ""}`
+                  : null
+              }
               followDriver={followDriver}
               onFollowDriver={setFollowDriver}
               savedViewRef={savedView3DRef}

@@ -21,7 +21,9 @@ import {
   screenUV,
   select,
   smoothstep,
+  step,
   uniform,
+  uniformArray,
   vec2,
   vec3,
   vec4,
@@ -42,11 +44,17 @@ import {
   type SpotLight,
   SRGBColorSpace,
   type Vector3,
+  Vector4,
   VolumeNodeMaterial,
   type WebGPURenderer,
 } from "three/webgpu";
 import { replayDaylight3D } from "./replayAtmosphere3d.util";
 import type { ReplayEnvironment } from "./replayEnvironment.util";
+
+/** Glass panels the picture can be frosted behind: header, playback, timing and telemetry. */
+const MAX_GLASS_PANELS = 4;
+/** Left, top, right and bottom as shares of the picture. */
+export type ReplayGlassPanel3D = [number, number, number, number];
 
 export const replayVolumetricState3D = (environment: ReplayEnvironment) => {
   const night = 1 - replayDaylight3D(environment.localHour);
@@ -175,6 +183,21 @@ export const createReplayVolumetricLighting3D = ({
   const glow = bloom(sceneColor, 0.16, 0.5, 1.6);
   glow.setResolutionScale(0.25);
 
+  // Blurring here at an eighth of the size costs far less than the page's `backdrop-filter`.
+  const frosted = gaussianBlur(sceneColor, null, 4, { resolutionScale: 0.125 });
+  const glassPanels = Array.from({ length: MAX_GLASS_PANELS }, () => new Vector4());
+  const glassBounds = uniformArray<"vec4">(glassPanels);
+  const behindGlass = Fn(() => {
+    const inside = float(0).toVar();
+    for (let index = 0; index < MAX_GLASS_PANELS; index++) {
+      const panel = glassBounds.element(index);
+      const from = step(panel.xy, screenUV),
+        to = step(screenUV, panel.zw);
+      inside.assign(max(inside, from.x.mul(from.y).mul(to.x).mul(to.y)));
+    }
+    return inside;
+  });
+
   const shading = uniform(0.8);
   let active = false,
     occluded = isWebGPU;
@@ -184,12 +207,14 @@ export const createReplayVolumetricLighting3D = ({
     const key = `${active}:${shaded}`;
     const made = pipelines.get(key);
     if (made) return made;
+    const glass = behindGlass().toVar();
+    const picture = mix(sceneColor.rgb, frosted.rgb, glass).toVar();
     // Lamps mirrored in standing water far outshine the road; compress only what is above white.
-    const peak = max(max(sceneColor.r, sceneColor.g), sceneColor.b);
+    const peak = max(max(picture.r, picture.g), picture.b);
     const over = max(peak.sub(0.55), 0);
     const kept = peak.sub(over).add(over.div(over.mul(glare).add(1)));
-    let color: Node<"vec3"> = sceneColor.rgb.mul(kept.div(max(peak, 1e-4)));
-    if (shaded) color = color.mul(mix(1, contactShade(), shading));
+    let color: Node<"vec3"> = picture.mul(kept.div(max(peak, 1e-4)));
+    if (shaded) color = color.mul(mix(1, contactShade(), shading.mul(glass.oneMinus())));
     if (active) {
       color = color.add(blurredVolume.rgb);
       if (isWebGPU) color = color.add(glow.rgb.div(glare.add(1)));
@@ -211,6 +236,11 @@ export const createReplayVolumetricLighting3D = ({
   let pipeline = compose(false, false);
 
   return {
+    setGlass: (panels: ReplayGlassPanel3D[]) => {
+      glassPanels.forEach((panel, index) => {
+        panel.fromArray(panels[index] ?? [0, 0, 0, 0]);
+      });
+    },
     /** Contact shading is the first effect a slow device loses. */
     setOcclusion: (enabled: boolean) => {
       occluded = enabled && isWebGPU;
@@ -273,6 +303,7 @@ export const createReplayVolumetricLighting3D = ({
     dispose: () => {
       for (const made of pipelines.values()) made.dispose();
       glow.dispose();
+      frosted.dispose();
       occlusion.dispose();
       plainDepth.renderTarget?.dispose();
       blurredVolume.dispose();

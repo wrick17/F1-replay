@@ -48,7 +48,10 @@ import {
   REPLAY_QUALITY_STEPS_3D,
   replayPixelRatio3D,
 } from "./replayQuality3d.util";
-import { createReplayVolumetricLighting3D } from "./replayVolumetricLighting3d.util";
+import {
+  createReplayVolumetricLighting3D,
+  type ReplayGlassPanel3D,
+} from "./replayVolumetricLighting3d.util";
 import {
   createReplayWorld3D,
   REPLAY_CLUSTERED_LIGHT_LIMIT_3D,
@@ -1153,6 +1156,11 @@ export const createReplayScene3D = (
       element.dispatchEvent(
         Object.assign(new Event(type), details, { pageX: event.clientX, pageY: event.clientY }),
       );
+    },
+    /** Frosts the picture behind the page's glass panels. */
+    glass: (panels: ReplayGlassPanel3D[]) => {
+      volumetric?.setGlass(panels);
+      start();
     },
     orbit: (angle: number) => {
       overview = false;

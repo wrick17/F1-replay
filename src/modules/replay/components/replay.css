@@ -1,6 +1,7 @@
 /*
- * The replay page on top of the site's look in site.css. Panels are flat and nearly opaque:
- * blurring the moving picture behind them costs a third of the frame rate at 4K.
+ * The replay page on top of the site's look in site.css. Over the 3D scene the panels are
+ * glass: the scene itself draws the blur behind them (see `glassSelector`), because
+ * `backdrop-filter` over the moving picture costs a third of the frame rate at 4K.
  */
 .replay-shell {
   --glass: #0b0e12eb;
@@ -13,6 +14,24 @@
   min-height: 0;
   overflow: hidden;
   font-size: 15px;
+}
+
+.replay-is-3d {
+  --glass: #0b0e1299;
+  --mute: #d0d4d8;
+}
+.replay-is-3d :is(.replay-header, .replay-dock, .replay-tower, .replay-inspector) {
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+}
+.replay-is-3d .replay-button:not(.is-main) {
+  background: #ffffff1a;
+}
+.replay-is-3d .replay-button:not(.is-main):hover {
+  background: #ffffff33;
+}
+/* These lie outside the frosted areas. */
+.replay-is-3d .replay-notices > * {
+  background: #0b0e12eb;
 }
 
 /* Header */
@@ -174,6 +193,30 @@
   padding: 8px 14px;
   background: var(--glass);
   pointer-events: auto;
+}
+
+.replay-notices > .replay-3d-loading {
+  display: grid;
+  gap: 8px;
+  width: 280px;
+  padding: 12px 16px 14px;
+  font-weight: 600;
+}
+.replay-3d-loading progress {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  background: #ffffff26;
+}
+.replay-3d-loading progress::-webkit-progress-bar {
+  background: #ffffff26;
+}
+.replay-3d-loading progress::-webkit-progress-value {
+  background: var(--flood);
+}
+.replay-3d-loading progress::-moz-progress-bar {
+  background: var(--flood);
 }
 
 /* Playback */
@@ -537,6 +580,20 @@
   padding: 10px 14px 6px;
   font-weight: 600;
 }
+.replay-tower-head > * {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+}
+.replay-tower-head > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--flood);
+}
+.replay-tower-head > button:hover {
+  text-decoration: underline;
+}
 .replay-tower-row {
   display: grid;
   grid-template-columns: 22px 9px minmax(0, 1fr) auto 26px;
@@ -604,17 +661,20 @@
   color: var(--mute);
   font-size: 13px;
 }
+/* Lies in the free middle of the playback row. */
 .replay-camera {
   position: absolute;
   z-index: 11;
-  bottom: calc(var(--dock) + 16px);
+  bottom: 24px;
   left: 50%;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  background: var(--glass);
+  gap: 8px;
   transform: translateX(-50%);
+}
+.replay-camera label {
+  color: var(--mute);
+  white-space: nowrap;
 }
 .replay-camera select {
   max-width: 180px;
@@ -653,8 +713,12 @@
   }
 }
 
+@media (max-width: 1599px) {
+  .replay-camera p {
+    display: none;
+  }
+}
 @media (max-width: 1399px) {
-  .replay-camera p,
   .replay-weather .is-extra {
     display: none;
   }
@@ -675,6 +739,13 @@
   }
   .replay-tower {
     width: 190px;
+  }
+  .replay-camera label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .replay-camera select {
+    max-width: 120px;
   }
   .replay-inspector {
     width: 288px;

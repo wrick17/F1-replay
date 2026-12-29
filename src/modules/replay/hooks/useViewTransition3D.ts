@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ReplayMapView3D } from "../utils/replayScene3d.util";
 
 /** Seconds for the cross-fade and for the camera flight; the two overlap. */
-const ENTER = { fade: 0.35, flight: 1 };
-const LEAVE = { fade: 0.35, flight: 0.6 };
+const ENTER = { fade: 0.35, flight: 0.8 };
+const LEAVE = { fade: 0.25, flight: 0.4 };
 const REDUCED_FADE = 0.2;
 
 const step = (value: number, by: number) => Math.max(0, Math.min(1, value + by));

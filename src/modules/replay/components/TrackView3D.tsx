@@ -34,6 +34,8 @@ type TrackView3DProps = TrackViewProps & {
   environment: ReplayEnvironment;
   telemetry?: CarTelemetryPayload | null;
   data?: ReplaySessionData | null;
+  /** Matches the glass panels that now lie over the scene; null while there are none. */
+  glassSelector: string | null;
   followDriver: number | null;
   onFollowDriver: (driverNumber: number | null) => void;
   /** Kept by the page because this component is unmounted in 2D. */
@@ -69,8 +71,9 @@ export default function TrackView3D(props: TrackView3DProps) {
   frameRef.current = frame;
   const drivers = Object.entries(props.driverStates)
     .filter(
-      ([, state]) =>
-        state.position && Number.isFinite(state.position.x) && Number.isFinite(state.position.y),
+      ([number, state]) =>
+        Number(number) === followDriver ||
+        (state.position && Number.isFinite(state.position.x) && Number.isFinite(state.position.y)),
     )
     .map(([number]) => Number(number))
     .sort(
@@ -132,6 +135,30 @@ export default function TrackView3D(props: TrackView3DProps) {
     sceneRef.current?.setActive(props.active);
   }, [props.active]);
 
+  const { glassSelector } = props;
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!glassSelector || !container) return;
+    const panels = [...document.querySelectorAll(glassSelector)];
+    const measure = () => {
+      const { left, top, width, height } = container.getBoundingClientRect();
+      sceneRef.current?.glass(
+        panels.map((panel) => {
+          const box = panel.getBoundingClientRect();
+          return [
+            (box.left - left) / width,
+            (box.top - top) / height,
+            (box.right - left) / width,
+            (box.bottom - top) / height,
+          ];
+        }),
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [container, ...panels]) observer.observe(element);
+    return () => observer.disconnect();
+  }, [glassSelector]);
+
   // Only what changed is sent; a paused, untouched scene uses no animation loop.
   useEffect(() => {
     const sent = sentRef.current;
@@ -155,9 +182,7 @@ export default function TrackView3D(props: TrackView3DProps) {
     >
       {hasTrack && (
         <div className="replay-camera">
-          <label className="sr-only" htmlFor="track-3d-driver">
-            Follow driver
-          </label>
+          <label htmlFor="track-3d-driver">Follow driver</label>
           <select
             id="track-3d-driver"
             className="site-select"
@@ -169,7 +194,7 @@ export default function TrackView3D(props: TrackView3DProps) {
               if (event.key.startsWith("Arrow")) event.stopPropagation();
             }}
           >
-            <option value="">Overview</option>
+            <option value="">None</option>
             {drivers.map((driverNumber) => (
               <option key={driverNumber} value={driverNumber}>
                 {props.driverStates[driverNumber].racePosition ?? "–"}{" "}

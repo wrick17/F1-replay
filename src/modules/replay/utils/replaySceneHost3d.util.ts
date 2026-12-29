@@ -272,6 +272,7 @@ export const openReplayScene3D = (
     },
     setActive: (active) => call("setActive", active),
     approach: (progress, map) => call("approach", progress, map),
+    glass: (panels) => call("glass", panels),
     orbit: (angle) => call("orbit", angle),
     zoom: (factor) => call("zoom", factor),
     reset: () => call("reset"),
