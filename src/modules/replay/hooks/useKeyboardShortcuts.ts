@@ -10,9 +10,10 @@ type KeyboardShortcutActions = {
   prevSession: () => void;
 };
 
+/** Only a place to type in keeps its keys. Buttons, menus and sliders never take a shortcut. */
 export const ownsKeyboard = (target: EventTarget | null) =>
   !!(target as Element | null)?.closest?.(
-    "select, input, textarea, [contenteditable], [role=slider], .sound-test",
+    "input:not([type=range], [type=checkbox]), textarea, [contenteditable]",
   );
 
 // Invoke the actual control, including during the cross-fade between two sets of panels.
@@ -75,7 +76,11 @@ export const handleReplayShortcut = (
         : e.key.length === 1
           ? e.key.toUpperCase()
           : e.key;
-  if (!vertical && !(driving ? driveKeys : replayKeys).has(key)) return;
+  if (!vertical && !(driving ? driveKeys : replayKeys).has(key)) {
+    // Else it would press the button that was clicked last.
+    if (key === "Space") e.preventDefault();
+    return;
+  }
   e.preventDefault();
   e.stopPropagation();
   if (vertical) {
@@ -98,12 +103,27 @@ export const useKeyboardShortcuts = (actions: KeyboardShortcutActions, driving: 
       if (!e.repeat && !ownsKeyboard(e.target)) pressedHere.add(e.code);
       handleReplayShortcut(e, actionsRef.current, driving);
     };
-    const release = (e: KeyboardEvent) => pressedHere.delete(e.code);
+    const release = (e: KeyboardEvent) => {
+      pressedHere.delete(e.code);
+      // Some browsers press a focused button as the space bar comes up.
+      if (e.key === " " && !ownsKeyboard(e.target)) e.preventDefault();
+    };
+    // A control that was used with the mouse gives the keyboard back.
+    const letGo = (e: Event) => {
+      const control = document.activeElement;
+      if (e.type === "click" && (!(e as MouseEvent).detail || control?.matches("select"))) return;
+      if (control?.matches("button, a, summary, select, input") && !ownsKeyboard(control))
+        (control as HTMLElement).blur();
+    };
     document.addEventListener("keydown", handler, true);
     document.addEventListener("keyup", release, true);
+    document.addEventListener("click", letGo);
+    document.addEventListener("change", letGo);
     return () => {
       document.removeEventListener("keydown", handler, true);
       document.removeEventListener("keyup", release, true);
+      document.removeEventListener("click", letGo);
+      document.removeEventListener("change", letGo);
     };
   }, [driving]);
 };

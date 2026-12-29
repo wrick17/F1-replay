@@ -19,7 +19,7 @@ function shortcuts(driving = false) {
   return { actions, press };
 }
 
-it("keeps navigation, native controls and browser combinations free", () => {
+it("keeps navigation, typing and browser combinations free", () => {
   const { actions, press } = shortcuts();
   for (const key of ["Tab", "Enter", "Home", "End"]) {
     const e = press(key);
@@ -29,11 +29,8 @@ it("keeps navigation, native controls and browser combinations free", () => {
   for (const modifier of ["ctrlKey", "metaKey", "altKey"]) {
     expect(press("s", { [modifier]: true }).preventDefault).not.toHaveBeenCalled();
   }
-  for (const selector of ["select", "input", ".sound-test"]) {
-    const target = { closest: (query: string) => query.includes(selector) };
-    expect(press("d", { target }).preventDefault).not.toHaveBeenCalled();
-    expect(press("ArrowUp", { target }).preventDefault).not.toHaveBeenCalled();
-  }
+  const typing = { closest: (query: string) => query.includes("textarea") };
+  expect(press("d", { target: typing }).preventDefault).not.toHaveBeenCalled();
   expect(actions.activate).not.toHaveBeenCalled();
   expect(actions.prevRound).not.toHaveBeenCalled();
   press("ArrowUp", { shiftKey: true, metaKey: true });
@@ -61,6 +58,15 @@ it("routes replay and camera keys to their buttons, repeating only movement", ()
     press(key, { repeat: true });
     expect(actions.activate).toHaveBeenLastCalledWith(key === "+" ? "=" : key);
   }
+});
+
+it("never presses the button that was clicked last with the space bar", () => {
+  const replay = shortcuts();
+  expect(replay.press(" ").preventDefault).toHaveBeenCalled();
+  expect(replay.actions.activate).toHaveBeenCalledWith("Space");
+  const drive = shortcuts(true);
+  expect(drive.press(" ").preventDefault).toHaveBeenCalled();
+  expect(drive.actions.activate).not.toHaveBeenCalled();
 });
 
 it("driving leaves steering, gears, reset and brake to the car", () => {

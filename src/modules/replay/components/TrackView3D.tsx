@@ -98,8 +98,6 @@ export default function TrackView3D(props: TrackView3DProps) {
   const { followDriver, driving } = props;
   const report = useRef<((stats: GameStats, reset: boolean) => void) | null>(null);
   const reset = useDriveInput(sceneRef, driving, props.assists, props.onDrive);
-  const driveButton = useRef<HTMLButtonElement>(null);
-  const wasDriving = useRef(false);
   const [followPlace, setFollowPlace] = useState("track");
   /** The one place that decides whether the game can start; null when it can. */
   const cannotDrive =
@@ -209,8 +207,6 @@ export default function TrackView3D(props: TrackView3DProps) {
       containerRef.current
         ?.querySelector<HTMLElement>(".drive-controls")
         ?.focus({ preventScroll: true });
-    else if (wasDriving.current) driveButton.current?.focus({ preventScroll: true });
-    wasDriving.current = driving !== null;
   }, [driving]);
 
   const { glassSelector } = props;
@@ -289,9 +285,6 @@ export default function TrackView3D(props: TrackView3DProps) {
             onChange={(event) =>
               selectDriver(event.target.value ? Number(event.target.value) : null)
             }
-            onKeyDown={(event) => {
-              if (event.key.startsWith("Arrow")) event.stopPropagation();
-            }}
           >
             <option value="">None</option>
             {drivers.map((driverNumber) => (
@@ -350,7 +343,6 @@ export default function TrackView3D(props: TrackView3DProps) {
               type="button"
               className="replay-button"
               aria-keyshortcuts="D"
-              ref={driveButton}
               // Not `disabled`: the reason must stay within reach of the keyboard.
               aria-disabled={cannotDrive !== null}
               aria-describedby={cannotDrive ? "track-3d-no-driving" : undefined}
