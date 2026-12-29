@@ -8,7 +8,8 @@ import type { DriverRenderState } from "../types/replay.types";
 import type { ReplayCarPose } from "./replayCar3d.util";
 import type { ReplayEnvironment } from "./replayEnvironment.util";
 import { pitLaneOffset3D, type ReplayPitBay3D, type ReplayPitPlan3D } from "./replayPitLane3d.util";
-import type { ReplayTrackPlan3D } from "./replayTrackPlan3d.util";
+import type { RacingLine3D } from "./replayRacingLine3d.util";
+import { type ReplayTrackPlan3D, roadLimitM } from "./replayTrackPlan3d.util";
 import { roadHalfWidth, roadHeight, roadScale } from "./replayWorldContext3d.util";
 import { getCurrentStint, isPlaceholder } from "./telemetry.util";
 import {
@@ -217,6 +218,7 @@ function newCar(id: number, route: Route) {
     left: 0,
     right: 0,
     baseOffset: 0,
+    line: { weight: 0, offset: 0, yaw: 0 },
     advance: 0,
     turn: 0,
     slotM: 0,
@@ -349,7 +351,7 @@ const kerbProfile = Array.from({ length: 7 }, (_, i) => {
 function placeOnRoad(car: Car, scale: number, plan: ReplayTrackPlan3D | undefined) {
   car.onKerb = false;
   const metre = scale / car.pose.scale;
-  // Match the asymmetric WHEELS pivots in replayCar3d. The road already has 1.65x relief.
+  // Match the asymmetric WHEELS pivots in replayCar3d.
   const front = 1.44 * scale;
   const rear = 2.045 * scale;
   const frontOffset = 0.82 * scale;
@@ -636,7 +638,8 @@ function pitJoins(
         const d = (px - tip.x) ** 2 + (pz - tip.z) ** 2;
         if (d >= nearest) continue;
         project(track, main, px, pz);
-        if (main.distance > 3 * scale) continue;
+        // Some lanes end this far from the centre of the road.
+        if (main.distance > 5 * scale) continue;
         nearest = d;
         join = {
           timestampMs: Math.min(a.timestampMs, b.timestampMs),
@@ -734,7 +737,10 @@ function pitMotion(
     const blend = smooth(Math.min(station, route.length - station) / 5);
     pose.position.x = lerp(fork.x, pose.position.x, blend);
     pose.position.z = lerp(fork.z, pose.position.z, blend);
-    pose.yaw = fork.yaw + angle(pose.yaw - fork.yaw) * blend;
+    // The last metres of a lane can hook into the road. The nose does not follow them.
+    pose.yaw =
+      fork.yaw +
+      angle(pose.yaw - fork.yaw) * smooth(Math.min(station, route.length - station) / 20);
   }
   if (car.parking && backing > 0) {
     pose.position.x = lerp(pose.position.x, car.parking.x, backing);
@@ -814,13 +820,7 @@ function footprint(
     car.left = car.right = roadHalfWidth / scale - extent;
     if (trackPlan) {
       for (let k = 0; k < 2; k++) {
-        const side = trackPlan.sides[k];
-        const a = side.barrier[i] || side.outer[i],
-          b = side.barrier[i + 1] || side.outer[i + 1];
-        const wall =
-          lerp(a, b, hit.fraction) / scale -
-          (Math.max(side.impact[i], side.impact[i + 1]) > 0.3 ? 1.05 : 0);
-        const limit = Math.max(0, Math.min(wall - 0.5, roadHalfWidth / scale + 0.6) - extent);
+        const limit = Math.max(0, roadLimitM(trackPlan.sides[k], i, hit.fraction, scale) - extent);
         if (k === 0) car.left = limit;
         else car.right = limit;
       }
@@ -831,9 +831,51 @@ function footprint(
     car.right = lerp(roadHalfWidth / scale - extent, car.right, fork);
   }
   if (sizeOnly) {
+    // An enlarged car moves in from the racing line before it has to shrink.
+    shift(
+      car,
+      clamp(car.offset, -Math.max(0, car.left), Math.max(0, car.right)) - car.offset,
+      scale,
+    );
     const shortage = Math.max(0, -car.left - car.offset, car.offset - car.right);
     pose.scale = Math.max(1, pose.scale * (1 - shortage / extent));
   } else shift(car, clamp(car.offset, -car.left, car.right) - car.offset, scale);
+}
+
+// Within the road, a recorded distance from its centre is only error in the feed.
+const feedErrorM = (scale: number) => Math.max(5, roadHalfWidth / scale);
+
+/**
+ * How much of the racing line a car follows, in place of its recorded distance from the centre.
+ * Well off the road that distance is real.
+ */
+function lineWeight(
+  car: Car,
+  time: number,
+  scale: number,
+  raceStartMs: number,
+  pitLength: number | undefined,
+) {
+  let weight = 1 - smooth((car.main.distance / scale - feedErrorM(scale)) / 4);
+  weight *= smooth((time - raceStartMs) / 6000);
+  if (pitLength) weight *= 1 - smooth(Math.min(car.pit.along, pitLength - car.pit.along) / 40);
+  if (weight > 0 && car.joins.length) {
+    // The pit fork meets the road at its centre.
+    const i = sampleIndex(car.joins, time);
+    for (const join of [car.joins[i], car.joins[i + 1]])
+      if (join) weight *= smooth(Math.max(join.timestampMs - time, time - join.end) / 2000);
+  }
+  return weight;
+}
+
+function followLine(car: Car, line: RacingLine3D, scale: number) {
+  const { pose, main } = car;
+  const { weight } = car.line;
+  car.line.offset = weight * line.offsetAt(main.along);
+  car.line.yaw = weight * line.headingAt(main.along);
+  pose.position.x += Math.cos(main.yaw) * car.line.offset * scale;
+  pose.position.z -= Math.sin(main.yaw) * car.line.offset * scale;
+  pose.yaw += car.line.yaw;
 }
 
 // Lower the overview enlargement before moving neighbours. This envelope starts
@@ -876,7 +918,10 @@ function separate(a: Car, b: Car, scale: number, pass: number) {
   const as = a.pose.scale,
     bs = b.pose.scale;
   const run = dx * -a.nz + dz * a.nx;
-  const across = dx * a.nx + dz * a.nz;
+  // In a bend, a car that follows can look beside the other. Their places beside the line
+  // tell the side they are on.
+  const across =
+    a.route === b.route && a.route.closed ? b.baseOffset - a.baseOffset : dx * a.nx + dz * a.nz;
   const margin = anticipate ? 4 : 0;
   const direction = a.nx * b.nx + a.nz * b.nz < 0 ? -1 : 1;
   // The feed quantises most cars to the centreline. Keep a deterministic
@@ -891,8 +936,12 @@ function separate(a: Car, b: Car, scale: number, pass: number) {
       : across < 0
         ? -1
         : 1;
-  let gap = Infinity;
-  for (let i = 0; i < 4; i++) {
+  const following = anticipate && a.route === b.route && a.route.closed;
+  let gap = following
+    ? as + bs - sign * (b.offset - b.line.offset - a.offset + a.line.offset)
+    : Infinity;
+  if (following && (gap <= 0 || Math.abs(run) >= halfLength * (as + bs) + margin)) return false;
+  for (let i = 0; !following && i < 4; i++) {
     const car = i < 2 ? a : b;
     const x = i % 2 ? car.fx : car.fz,
       z = i % 2 ? car.fz : -car.fx;
@@ -1035,6 +1084,7 @@ export function createReplayCarMotion3D({
   let frame = 0;
   let previousTime: number | undefined;
   let trackPlan: ReplayTrackPlan3D | undefined;
+  let line: RacingLine3D | undefined;
   let transform: ReturnType<typeof buildTrack> | undefined;
   let sessionKey: number | undefined;
   let chequeredMs = Infinity;
@@ -1043,6 +1093,7 @@ export function createReplayCarMotion3D({
     track = prepareRoute(plan.samples, true, scale);
     pit = prepareRoute(plan.pit, false, scale);
     lapLength = track.length || 1;
+    line = plan.racingLine;
     if (pit.count) {
       project(track, entry, pit.frames[0].point.x, pit.frames[0].point.z);
       project(track, exit, pit.frames[pit.count].point.x, pit.frames[pit.count].point.z);
@@ -1224,7 +1275,15 @@ export function createReplayCarMotion3D({
         );
         lane.distance = 0;
       }
-      const inPit = !!fork || placeholder || (!repair && lane.distance + 0.001 < main.distance);
+      // The lane's tips lie so near the road that a car driving past can measure closer to one.
+      const passing =
+        main.distance < feedErrorM(scale) * scale &&
+        Math.min(lane.along, pit.length - lane.along) < 40 &&
+        (lane.distance > 0.3 * scale ||
+          (Math.hypot(dx, dz) > 1e-7 &&
+            Math.abs(angle(Math.atan2(dx, dz) - lane.yaw)) > 45 * degree));
+      const inPit =
+        !!fork || placeholder || (!repair && !passing && lane.distance + 0.001 < main.distance);
       const route = inPit ? pit : track;
       const hit = inPit ? lane : main;
       if (!Number.isFinite(hit.distance)) {
@@ -1279,7 +1338,12 @@ export function createReplayCarMotion3D({
       if (lap || snap || delta > 0)
         pose.distance = finite(wheelDistance(car, along, lapLength, time, lap, snap));
       const direction = Math.hypot(dx, dz) > 1e-7 ? Math.atan2(dx, dz) : hit.yaw;
-      const heading = clamp(angle(direction - hit.yaw), -0.6, 0.6);
+      const raceStartMs =
+        data?.session?.session_type === "Race" ? driver?.laps[0]?.timestampMs : undefined;
+      car.line.weight = line
+        ? lineWeight(car, time, scale, raceStartMs ?? -Infinity, inPit ? pit.length : undefined)
+        : 0;
+      const heading = clamp(angle(direction - hit.yaw), -0.6, 0.6) * (1 - car.line.weight);
       const slip =
         clamp((hit.curvature * pose.speed ** 2) / 49, -1, 1) *
         degree *
@@ -1345,8 +1409,11 @@ export function createReplayCarMotion3D({
           pose.yaw += angle(main.yaw - pose.yaw) * weight;
         }
       }
+      pose.position.x = lerp(pose.position.x, main.x, car.line.weight);
+      pose.position.z = lerp(pose.position.z, main.z, car.line.weight);
       if (!sample && data && car.locations?.length)
         ease(car, time, scale, !!telemetry?.byDriver[id]?.length);
+      if (line) followLine(car, line, scale);
       if (interpolate) {
         const k = Math.floor(time / 100),
           a = car.solved[k & 1],
@@ -1386,7 +1453,8 @@ export function createReplayCarMotion3D({
         continue;
       }
       footprint(car, scale, trackPlan, pitPlan, interpolate);
-      car.baseOffset = car.offset;
+      // Two cars on the line are level with each other, however it swings between them.
+      car.baseOffset = car.offset - car.line.offset;
     }
     for (let pass = 0; !interpolate && pass < 26; pass++) {
       let moved = false;
@@ -1403,7 +1471,9 @@ export function createReplayCarMotion3D({
       const { pose } = car;
 
       placeOnRoad(car, scale * pose.scale, trackPlan);
-      const curvature = car.route === track ? car.main.curvature : car.pit.curvature;
+      let curvature = car.route === track ? car.main.curvature : car.pit.curvature;
+      if (line && car.route === track)
+        curvature = lerp(curvature, line.curvatureAt(car.main.along), car.line.weight);
       dynamics(car, time, car.id, curvature + car.turn, scale, Boolean(input.reducedMotion));
       pose.cameraDistance = cameraPosition
         ? finite(
@@ -1477,8 +1547,9 @@ export function createReplayCarMotion3D({
             key.timestampMs = timeMs;
             const hit = car.route.closed ? car.main : car.pit;
             key.along = hit.along + car.advance;
-            key.yaw = angle(car.pose.yaw - hit.yaw);
-            key.offset = car.offset;
+            // Averaging the line itself over time would round off every apex.
+            key.yaw = angle(car.pose.yaw - hit.yaw - car.line.yaw);
+            key.offset = car.offset - car.line.offset;
             key.closed = car.route.closed;
             key.placeholder = car.placeholder;
           }

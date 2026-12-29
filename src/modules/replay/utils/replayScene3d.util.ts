@@ -25,7 +25,7 @@ import {
 } from "three/webgpu";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
-import type { TrackViewProps } from "../types/replay.types";
+import type { TrackCorner, TrackViewProps } from "../types/replay.types";
 import {
   cameraLift3D,
   constrainMapCamera3D,
@@ -48,6 +48,7 @@ import {
   REPLAY_QUALITY_STEPS_3D,
   replayPixelRatio3D,
 } from "./replayQuality3d.util";
+import { createReplayTour3D } from "./replayTour3d.util";
 import {
   createReplayVolumetricLighting3D,
   type ReplayGlassPanel3D,
@@ -68,6 +69,8 @@ export type ReplaySceneFrame3D = Pick<
   telemetry: CarTelemetryPayload | null;
   data: ReplaySessionData | null;
   follow: number | null;
+  /** The camera flies along the lap by itself. */
+  tour: boolean;
 };
 
 export type ReplaySavedView3D = {
@@ -88,6 +91,7 @@ export type ReplaySceneInit3D = Pick<
   "trackPath" | "pitLanePath" | "surroundings" | "driverTeams"
 > & {
   circuitKey?: number;
+  corners: TrackCorner[];
   /** Degrees that recorded coordinates were turned counter-clockwise, so true north is known. */
   trackRotation: number;
   size: ReplaySceneSize3D;
@@ -120,6 +124,8 @@ export type ReplaySceneCallbacks3D = {
   onFollow: (driverNumber: number) => void;
   /** The user took the camera during a flight between the views. */
   onTakeover: () => void;
+  /** The user took the camera during a tour. */
+  onTourEnd: () => void;
   onError: (message: string) => void;
 };
 
@@ -300,6 +306,14 @@ export const createReplayScene3D = (
         }),
       ],
     });
+
+  let tour: ReturnType<typeof createReplayTour3D> | undefined;
+  let touring = false;
+  const endTour = () => {
+    if (!frame.tour) return;
+    frame.tour = false;
+    callbacks.onTourEnd();
+  };
 
   let carModel: Awaited<ReturnType<typeof loadReplayCarModel3D>> | undefined;
   let volumetric: ReturnType<typeof createReplayVolumetricLighting3D> | undefined;
@@ -594,7 +608,8 @@ export const createReplayScene3D = (
     const { required, eased } = cameraLift3D(
       camera.position,
       controls.target,
-      throughDoor ? world.terrainY : clearance,
+      // A tour already flies over what covers the road.
+      throughDoor || touring ? world.terrainY : clearance,
       // From far away, stay well above hills that would otherwise fill the picture.
       throughDoor ? metersToWorld : Math.max(2.6 * metersToWorld, distance * 0.05),
     );
@@ -816,9 +831,18 @@ export const createReplayScene3D = (
     const started = performance.now();
     // The lift is added after the controls run, so it never feeds back into them.
     camera.position.y -= lift;
+    if (touring !== frame.tour) {
+      touring = frame.tour;
+      if (touring) {
+        overview = false;
+        tour?.start(camera.position, controls.target);
+      } else tour?.stop();
+    }
     // A flight keeps to the clock when frames are slow, or it would hang half way.
-    updateCars(seconds, MathUtils.clamp(interval / 1000, 0, 0.2));
-    if (followTransition > 0) stopGlide();
+    const flightSeconds = MathUtils.clamp(interval / 1000, 0, 0.2);
+    updateCars(seconds, flightSeconds);
+    if (touring) tour?.move(interval > 250 ? 0 : flightSeconds, camera.position, controls.target);
+    if (followTransition > 0 || touring) stopGlide();
     // The first frame after a rest has no useful interval of its own.
     const glideSeconds = interval > 250 ? 1 / 60 : seconds;
     glideCamera3D(
@@ -843,6 +867,7 @@ export const createReplayScene3D = (
     updateDepthRange();
     camera.updateMatrixWorld();
     updateLabels();
+    if (touring) tour?.placeSigns(camera, size.height);
     updateScene();
     const waiting = lightCount() !== builtLights;
     if (waiting) drawBehind();
@@ -876,7 +901,13 @@ export const createReplayScene3D = (
     reportStats();
     const gliding = glide.zoom !== 0 || glide.turn !== 0;
     return (
-      controlsChanged || steeringSettling || followTransition > 0 || moved || gliding || waiting
+      controlsChanged ||
+      steeringSettling ||
+      followTransition > 0 ||
+      moved ||
+      gliding ||
+      waiting ||
+      touring
     );
   };
 
@@ -894,6 +925,7 @@ export const createReplayScene3D = (
       lift = 0;
       callbacks.onTakeover();
     }
+    endTour();
     dragging = true;
     overview = false;
     stopGlide();
@@ -1035,6 +1067,13 @@ export const createReplayScene3D = (
     stats.worldBuildMs = since(started);
     if (init.onPage) await nextFrame();
     clearance = measureClearance();
+    tour = createReplayTour3D({
+      route: trackRoute.map(({ point }) => point),
+      corners: init.corners,
+      topY: clearance,
+      metersToWorld,
+    });
+    scene.add(tour.group);
     carModel = await unlessAborted(carModelReady);
     await unlessAborted(rendererReady);
     loading.signal.throwIfAborted();
@@ -1163,16 +1202,19 @@ export const createReplayScene3D = (
       start();
     },
     orbit: (angle: number) => {
+      endTour();
       overview = false;
       glide.turn += angle;
       start();
     },
     zoom: (factor: number) => {
+      endTour();
       overview = false;
       glide.zoom += Math.log(factor);
       start();
     },
     reset: () => {
+      endTour();
       restoreOwnView();
       resetOverview();
       start();

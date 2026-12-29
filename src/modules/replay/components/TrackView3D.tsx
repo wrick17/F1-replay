@@ -1,8 +1,8 @@
-import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
+import { Minus, Plus, RotateCcw, RotateCw, Route } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
-import type { TrackViewProps } from "../types/replay.types";
+import type { TrackCorner, TrackViewProps } from "../types/replay.types";
 import type { ReplayEnvironment } from "../utils/replayEnvironment.util";
 import type { ReplayMapView3D, ReplaySavedView3D } from "../utils/replayScene3d.util";
 import { openReplayScene3D, type ReplaySceneHost3D } from "../utils/replaySceneHost3d.util";
@@ -29,6 +29,7 @@ const CAMERA_BUTTONS = [
 type TrackView3DProps = TrackViewProps & {
   active: boolean;
   circuitKey?: number;
+  corners: TrackCorner[];
   /** Degrees that recorded coordinates were turned counter-clockwise, so true north is known. */
   trackRotation: number;
   environment: ReplayEnvironment;
@@ -38,6 +39,9 @@ type TrackView3DProps = TrackViewProps & {
   glassSelector: string | null;
   followDriver: number | null;
   onFollowDriver: (driverNumber: number | null) => void;
+  /** The camera flies along the lap by itself. */
+  tour: boolean;
+  onTour: (tour: boolean) => void;
   /** Kept by the page because this component is unmounted in 2D. */
   savedViewRef: RefObject<ReplaySavedScene3D | null>;
   /** Set while a scene can be moved between the 2D map (0) and the user's own view (1). */
@@ -65,6 +69,7 @@ export default function TrackView3D(props: TrackView3DProps) {
     telemetry: props.telemetry ?? null,
     data: props.data ?? null,
     follow: followDriver,
+    tour: props.tour,
   };
   const frameRef = useRef(frame);
   const sentRef = useRef<typeof frame | null>(null);
@@ -90,7 +95,7 @@ export default function TrackView3D(props: TrackView3DProps) {
   useEffect(() => {
     const container = containerRef.current;
     if (!canInitialize || !container || !hasTrack) return;
-    const { trackRotation, driverTeams, savedViewRef, approachRef, onReady } =
+    const { trackRotation, driverTeams, corners, savedViewRef, approachRef, onReady } =
       latestPropsRef.current;
     const saved = savedViewRef.current;
     const scene = openReplayScene3D(
@@ -100,6 +105,7 @@ export default function TrackView3D(props: TrackView3DProps) {
         pitLanePath,
         surroundings,
         circuitKey,
+        corners,
         trackRotation,
         driverTeams,
         frame: frameRef.current,
@@ -118,6 +124,7 @@ export default function TrackView3D(props: TrackView3DProps) {
         },
         onFollow: (driverNumber) => latestPropsRef.current.onFollowDriver(driverNumber),
         onTakeover: () => latestPropsRef.current.onTakeover(),
+        onTourEnd: () => latestPropsRef.current.onTour(false),
         onError: (message) => latestPropsRef.current.onError(message),
       },
     );
@@ -207,6 +214,15 @@ export default function TrackView3D(props: TrackView3DProps) {
           </select>
           <button type="button" className="replay-button" onClick={() => selectDriver(null)}>
             Reset
+          </button>
+          <button
+            type="button"
+            className="replay-button"
+            aria-pressed={props.tour}
+            title={props.tour ? "Stop the tour" : "Fly along the track and see its corners"}
+            onClick={() => props.onTour(!props.tour)}
+          >
+            <Route size={16} /> Tour
           </button>
           {CAMERA_BUTTONS.map(({ label, Icon, move }) => (
             <button

@@ -207,10 +207,10 @@ export function* createReplayTrack3D(context: ReplayWorldContext3D) {
   const { pitHalfWidth, lane, laneAt, laneDistance, paving, row } = plan;
   const count = samples.length;
 
-  const asphalt = new Batch(["trackSpace", 3]);
+  const asphalt = new Batch(["trackSpace", 4]);
   const hard = new Batch();
   const paint = new Batch(["color", 3]);
-  const kerbs = new Batch(["trackSpace", 3]);
+  const kerbs = new Batch(["trackSpace", 4]);
   const runoff = new Batch(["color", 3]);
   const gravel = new Batch();
   const grass = new Batch(["color", 3], ["groundInfo", 2]);
@@ -360,7 +360,12 @@ export function* createReplayTrack3D(context: ReplayWorldContext3D) {
   const road: Surface = {
     batch: asphalt,
     values: (sample, offset) => [
-      [offset / m, sample.distance, 1 + braking[sampleIndex.get(sample) ?? 0]],
+      [
+        offset / m,
+        sample.distance,
+        1 + braking[sampleIndex.get(sample) ?? 0],
+        plan.racingLine.offsetAt(sample.distance),
+      ],
     ],
   };
   const whitePaint: Surface = { batch: paint, values: () => [[1, 1, 1]] };

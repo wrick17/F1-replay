@@ -2,6 +2,7 @@ import { mapBounds, mapContainsPoint } from "./circuitMapGeometry.util";
 import type { ReplayBuild3D, ReplayBuilt3D } from "./replayBuild3d.util";
 import type { MappedStandPiece3D } from "./replayMappedStands3d.util";
 import { pitLaneOffset3D } from "./replayPitLane3d.util";
+import { createRacingLine3D } from "./replayRacingLine3d.util";
 import {
   type ReplayStand3D,
   type ReplayWorldContext3D,
@@ -79,6 +80,20 @@ export type TrackSide3D = {
   gravel: number[];
   outer: number[];
   /** 0..1 where a corner's runoff ends head-on. */ impact: number[];
+};
+
+/** Metres from the centre line to the nearest wall, or just past the road edge where none is. */
+export const roadLimitM = (
+  side: Pick<TrackSide3D, "barrier" | "outer" | "impact">,
+  segment: number,
+  fraction: number,
+  metersToWorld: number,
+) => {
+  const at = (i: number) => side.barrier[i] || side.outer[i];
+  const wall =
+    (at(segment) + (at(segment + 1) - at(segment)) * fraction) / metersToWorld -
+    (Math.max(side.impact[segment], side.impact[segment + 1]) > 0.3 ? 1.05 : 0);
+  return Math.min(wall - 0.5, roadHalfWidth / metersToWorld + 0.6);
 };
 
 /** Rows times metres of seating after which no further stands are invented. */
@@ -953,9 +968,22 @@ export function* planReplayTrackside3D(context: ReplayWorldContext3D) {
   context.pitBays = pitPlan?.bays ?? computedRow;
   context.garageRow = garageRow;
   context.laneAt = laneAt;
+  /** Room for a car's centre on the racing line. Tyres may ride a kerb, but not the verge. */
+  const lineRoom = (k: 0 | 1, i: number) => {
+    const side = sides[k];
+    const paved = Math.max(roadHalfWidth, Math.min(side.kerb[i], side.kerb[i + 1])) / m;
+    return Math.min(roadLimitM(side, i, 0, m), roadLimitM(side, i, 1, m), paved) - 1.3;
+  };
+  const racingLine = createRacingLine3D(
+    samples,
+    samples.map(({ distance }) => distance),
+    (i) => [lineRoom(0, i), lineRoom(1, i)],
+    m,
+  );
   return {
     venue,
     lap,
+    racingLine,
     pitHalfWidth,
     samples,
     /** The recorded pit line; `lane` is the same line moved clear of the main road. */

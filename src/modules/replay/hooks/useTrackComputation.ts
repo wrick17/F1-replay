@@ -7,7 +7,7 @@ import {
 import { buildTrack, toReplayPlane } from "../services/trackBuilder.service";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
-import type { DriverRenderState } from "../types/replay.types";
+import type { DriverRenderState, TrackCorner } from "../types/replay.types";
 
 const buildReplayTrack = (data: ReplaySessionData) => {
   const track = buildTrack(data);
@@ -15,8 +15,12 @@ const buildReplayTrack = (data: ReplaySessionData) => {
     ...track,
     trackPath: track.trackPath.map((point) => toReplayPlane(point)),
     pitLanePath: track.pitLanePath.map((point) => toReplayPlane(point)),
+    // The same flip as `toReplayPlane`.
+    corners: track.corners.map((corner) => ({ ...corner, y: -corner.y })),
   };
 };
+
+const NO_CORNERS: TrackCorner[] = [];
 
 export const useTrackComputation = ({
   data,
@@ -72,6 +76,7 @@ export const useTrackComputation = ({
   return {
     trackPath: track?.trackPath ?? [],
     pitLanePath: track?.pitLanePath ?? [],
+    corners: track?.corners ?? NO_CORNERS,
     trackRotation: track?.rotation ?? 0,
     driverStates,
     driverNames,

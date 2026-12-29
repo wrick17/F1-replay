@@ -29,6 +29,13 @@
 .replay-is-3d .replay-button:not(.is-main):hover {
   background: #ffffff33;
 }
+.replay-is-3d .replay-camera .replay-button[aria-pressed="true"] {
+  background: var(--flood);
+  color: var(--ink);
+}
+.replay-is-3d .replay-camera .replay-button[aria-pressed="false"] {
+  color: inherit;
+}
 /* These lie outside the frosted areas. */
 .replay-is-3d .replay-notices > * {
   background: #0b0e12eb;

@@ -1,6 +1,8 @@
 import { TRACK_TIME_GAP_MS } from "../constants/replay.constants";
+import circuitCorners from "../data/circuitCorners.json";
 import pitLanes from "../data/pitLanes.json";
 import type { ReplaySessionData, TrackGeometry } from "../types/openf1.types";
+import type { TrackCorner } from "../types/replay.types";
 import { type NormalizedPosition, normalizePositions } from "../utils/telemetry.util";
 
 type TimedPoint = NormalizedPosition & { timestampMs: number };
@@ -118,6 +120,9 @@ export const buildTrackGeometry = (data: ReplaySessionData): TrackGeometry | und
     : buildLapTrackGeometry(data);
 };
 
+/** Farthest a corner may lie from the road, as a share of the circuit's size. */
+const CORNER_REACH = 0.02;
+
 export const buildTrack = (data: ReplaySessionData) => {
   const geometry = buildTrackGeometry(data);
   const normalization = normalizePositions(
@@ -162,11 +167,33 @@ export const buildTrack = (data: ReplaySessionData) => {
       rotation,
     ),
   );
+  // The corners share the coordinates of the archived geometry. One that is not on the road
+  // belongs to another layout.
+  const outline = geometry?.points ?? [];
+  const corners = (
+    outline.length
+      ? ((circuitCorners as Record<string, TrackCorner[]>)[String(data.meeting.circuit_key)] ?? [])
+      : []
+  )
+    .filter(
+      ({ x, y }) => projectToTrack([x, y], outline).distance * normalization.scale < CORNER_REACH,
+    )
+    .map(({ x, y, ...corner }) => {
+      const place = rotateTrackPoint(
+        {
+          x: (x - normalization.offset.x) * normalization.scale,
+          y: (y - normalization.offset.y) * normalization.scale,
+          z: 0,
+        },
+        rotation,
+      );
+      return { ...corner, x: place.x, y: place.y };
+    });
   if (telemetryShift) {
     normalization.offset.x -= telemetryShift.x;
     normalization.offset.y -= telemetryShift.y;
   }
-  return { normalization, rotation, trackPath, pitLanePath };
+  return { normalization, rotation, trackPath, pitLanePath, corners };
 };
 
 type XY = [number, number];

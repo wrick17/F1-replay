@@ -53,7 +53,6 @@ import {
   offsetTrackFrame3D,
   PIT_LANE_3D,
   projectTrackPosition3D,
-  REPLAY_ELEVATION_SCALE_3D,
   type TrackPoint3D,
   terrainHeight3D,
   terrainRoadClearance3D,
@@ -773,9 +772,7 @@ export function* createReplayTerrain3D(world: ReplayWorldContext3D) {
       ? trackSamples
           .map((point) => {
             const height = sampleMapTerrain(survey, [point.x, point.z]);
-            return height === undefined
-              ? NaN
-              : height - point.y / (surroundings.metersToWorld * REPLAY_ELEVATION_SCALE_3D);
+            return height === undefined ? NaN : height - point.y / surroundings.metersToWorld;
           })
           .filter(Number.isFinite)
           .sort((a, b) => a - b)
@@ -813,7 +810,7 @@ export function* createReplayTerrain3D(world: ReplayWorldContext3D) {
       if (mappedHeight !== undefined) {
         const outside = Math.hypot(x + center.x - px, z + center.z - pz);
         height =
-          (mappedHeight - terrainDatum) * surroundings.metersToWorld * REPLAY_ELEVATION_SCALE_3D +
+          (mappedHeight - terrainDatum) * surroundings.metersToWorld +
           hills *
             MathUtils.smoothstep(outside, 0, span * 1.5) *
             MathUtils.smoothstep(mappedHeight - lowestTerrain, 2, 22);

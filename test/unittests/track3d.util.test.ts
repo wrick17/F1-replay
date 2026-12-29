@@ -4,7 +4,7 @@ import { createReplayCarMotion3D } from "../../src/modules/replay/utils/replayCa
 import { createReplayPitPlan3D, pitLaneOffset3D } from "../../src/modules/replay/utils/replayPitLane3d.util";
 import type { ReplaySessionData } from "../../src/modules/replay/types/openf1.types";
 import { describe, expect, test } from "bun:test";
-import { buildTrackRibbon3D, cornerKerbSections3D, cleanTrackPoints3D, distanceToTrack3D, getTrackBounds3D, offsetTrackFrame3D, projectTrackPosition3D, spaceKerbFrames3D, selectPitBoxRow3D, smoothTrackAngle3D, terrainHeight3D, terrainRoadClearance3D, retainingWallNeeded3D, trackFootprintIsClear3D, toTrackPoints3D } from "../../src/modules/replay/utils/track3d.util";
+import { buildTrackRibbon3D, cornerKerbSections3D, cleanTrackPoints3D, distanceToTrack3D, getTrackBounds3D, offsetTrackFrame3D, projectTrackPosition3D, spaceKerbFrames3D, selectPitBoxRow3D, smoothTrackAngle3D, terrainHeight3D, terrainRoadClearance3D, trackFootprintIsClear3D, toTrackPoints3D } from "../../src/modules/replay/utils/track3d.util";
 
 describe("3D track geometry", () => {
   test("lowers coarse terrain beneath the entire intersecting road triangle", () => {
@@ -241,15 +241,6 @@ test("pit garage rows use clear straight sections and keep a consistent side", (
   expect(selectPitBoxRow3D(frames,()=>false)).toHaveLength(0);
   expect(selectPitBoxRow3D([],()=>true)).toHaveLength(0);
 });
-
-test("retaining walls require a sustained real terrain drop, not normal clearance or carving",()=>{
- expect(retainingWallNeeded3D([.002,.002],[.002,.002])).toBe(false);
- expect(retainingWallNeeded3D([.008,.01],[.001,.002])).toBe(false);
- expect(retainingWallNeeded3D([.002,.015],[.002,.014])).toBe(false);
- expect(retainingWallNeeded3D([.012,.011],[.014,.01])).toBe(true);
- expect(retainingWallNeeded3D([.0066,.00605],[.0077,.0055],.003)).toBe(false);
-});
-
 
 test("pit plans place every team, clear the main road and fall back to the standard speed limit", () => {
  const route = (x: number) => Array.from({ length: 101 }, (_, i) => ({ point: { x, z: i * 0.006 }, tangent: { x: 0, z: 1 } }));

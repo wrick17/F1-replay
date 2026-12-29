@@ -21,6 +21,7 @@
     "generate:results": "bun scripts/build-season-results.ts",
     "generate:elevations": "bun scripts/build-elevation-profiles.ts",
     "generate:circuit-outlines": "bun scripts/build-circuit-outlines.ts",
+    "generate:circuit-corners": "bun scripts/build-circuit-corners.ts",
     "generate:circuit-maps": "bun scripts/build-circuit-maps.ts",
     "generate:surroundings": "bun scripts/build-circuit-surroundings.ts"
   },

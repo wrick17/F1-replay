@@ -118,7 +118,7 @@ export const replayMetersToWorld3D = (surroundings?: { metersToWorld: number } |
 
 /**
  * Optional vertex attributes. A material falls back to world-space projection without them.
- * - trackSpace vec3: metres right of the centre line, metres along the lap, rubber (0 clean, 1 normal, 2 braking zone)
+ * - trackSpace vec4: metres right of the centre line, metres along the lap, rubber (0 clean, 1 normal, 2 braking zone), metres right where the racing line runs
  * - surfaceUv vec2: metres along a wall, metres above its base (armco, fence, tyre wall, concrete, roof)
  * - groundInfo vec2: mowing stripes 0..1, dryness (0 lush, 1 parched, 2 bare sand)
  * - building vec4: seed 0..1, base height in world units, building height in metres, facade kind
@@ -339,7 +339,7 @@ export const createReplayMaterials3D = ({
   const alongX = faceNormal.x.abs().greaterThan(faceNormal.z.abs());
   const planar = select(isTop, ground, vec2(select(alongX, meters.z, meters.x), meters.y));
   const surfaceUv = optional("surfaceUv", "vec2", planar);
-  const track = optional("trackSpace", "vec3", vec3(ground, 0));
+  const track = optional("trackSpace", "vec4", vec4(ground, 0, 0));
 
   const viewNormal = (world: Vec3Node) => transformDirection(world.normalize(), cameraViewMatrix);
   const groundNormal = (slope: Vec2Node) =>
@@ -441,9 +441,8 @@ export const createReplayMaterials3D = ({
       const lateral = track.x,
         lap = track.y,
         load = track.z;
-      const wander = lap.div(83).sin().mul(0.55).add(lap.div(211).sin().mul(0.6));
       const streaks = noise(vec2(lateral.div(5.3), lap.div(190)));
-      const line = smoothstep(0.9, 4.6, lateral.sub(wander).abs()).oneMinus();
+      const line = smoothstep(0.9, 4.6, lateral.sub(track.w).abs()).oneMinus();
       const rubber = line
         .mul(load.clamp(0, 2))
         .mul(mix(0.62, 1.2, streaks.x))

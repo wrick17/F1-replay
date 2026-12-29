@@ -119,6 +119,7 @@ export const ReplayPage = () => {
   const {
     trackPath,
     pitLanePath,
+    corners,
     trackRotation,
     driverStates,
     driverNames,
@@ -206,6 +207,16 @@ export const ReplayPage = () => {
   /** The list a phone shows below the map. */
   const [list, setList] = useState<"drivers" | "events">("drivers");
   const [followDriver, setFollowDriver] = useState<number | null>(null);
+  const [touring, setTouring] = useState(false);
+  // The camera does one of the two.
+  const handleFollowDriver = useCallback((driverNumber: number | null) => {
+    setFollowDriver(driverNumber);
+    setTouring(false);
+  }, []);
+  const handleTour = useCallback((tour: boolean) => {
+    if (tour) setFollowDriver(null);
+    setTouring(tour);
+  }, []);
   const [isFullscreen, setIsFullscreen] = useState(false);
   useEffect(() => {
     const update = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -214,7 +225,7 @@ export const ReplayPage = () => {
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: changing races resets the camera's driver selection
   useEffect(() => {
-    setFollowDriver(null);
+    handleFollowDriver(null);
   }, [data?.session.session_key]);
   const flatOnly = useMediaQuery(FLAT_ONLY);
   const [chose3D, setWants3D] = useState(prefs.view === "3d");
@@ -278,6 +289,7 @@ export const ReplayPage = () => {
 
   const toggle3D = () => {
     setSceneError(null);
+    setTouring(false);
     if (!wants3D) {
       setPanelsVisible(true);
       if (!sceneReady && !Scene) handleSceneProgress(0);
@@ -518,7 +530,7 @@ export const ReplayPage = () => {
         telemetryPanel={telemetryPanelFor(true)}
         eventsPanel={eventsPanel}
         followDriver={followDriver}
-        onFollowDriver={setFollowDriver}
+        onFollowDriver={handleFollowDriver}
       />
     ) : null;
   // The side that is leaving fades out as it last looked, without doing any more work.
@@ -698,6 +710,7 @@ export const ReplayPage = () => {
             <Scene
               surroundings={surroundings}
               circuitKey={data?.meeting.circuit_key}
+              corners={corners}
               trackRotation={trackRotation}
               trackPath={trackPath}
               pitLanePath={pitLanePath}
@@ -717,7 +730,9 @@ export const ReplayPage = () => {
                   : null
               }
               followDriver={followDriver}
-              onFollowDriver={setFollowDriver}
+              onFollowDriver={handleFollowDriver}
+              tour={touring}
+              onTour={handleTour}
               savedViewRef={savedView3DRef}
               approachRef={approachRef}
               onReady={setSceneReady}

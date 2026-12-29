@@ -63,6 +63,21 @@ describe("track geometry", () => {
   });
 });
 
+it("places a circuit's corners on its road and leaves out those of another layout", async () => {
+  const { default: circuits } = await import("modules/replay/data/circuitCorners.json");
+  const corners = circuits["2"];
+  const data = fixture();
+  data.meeting = { ...data.meeting, circuit_key: 2 };
+  data.trackGeometry = { points: corners.map(({ x, y }): [number, number] => [x, y]), rotation: 92, source: "circuit" };
+  const track = buildTrack(data);
+  expect(track.corners).toHaveLength(18);
+  expect(track.corners[8]).toMatchObject({ turn: "9", name: "Copse" });
+  expect(track.corners[8].x).toBeCloseTo(track.trackPath[8].x, 9);
+  expect(track.corners[8].y).toBeCloseTo(track.trackPath[8].y, 9);
+  data.trackGeometry.points = data.trackGeometry.points.slice(0, 8);
+  expect(buildTrack(data).corners.map(({ turn }) => turn)).not.toContain("15");
+});
+
 it("retains a past measured driver location during gaps and after the feed ends, without inventing a future position", () => {
   const data = fixture();
   data.telemetryByDriver[1].locations = [sample(1)[0], { ...sample(1)[0], timestampMs: 20000, x: -2000 }];

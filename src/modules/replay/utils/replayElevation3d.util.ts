@@ -1,7 +1,6 @@
 import catalog from "../data/circuitElevations.json";
 import {
   projectTrackPosition3D,
-  REPLAY_ELEVATION_SCALE_3D,
   type TrackFrame3D,
   type TrackPoint3D,
   trimLapOverlap3D,
@@ -14,8 +13,8 @@ export type ReplayBridge3D = {
   center: { x: number; z: number };
 };
 
-/** Least height between the two road surfaces at a crossing. */
-export const REPLAY_BRIDGE_CLEARANCE_3D = 0.006;
+/** Least height between the two road surfaces at a crossing; Suzuka's recorded 6.2 m is more. */
+export const REPLAY_BRIDGE_CLEARANCE_3D = 0.003;
 
 export type ReplayElevationProfile3D = {
   circuitKey: number;
@@ -95,8 +94,8 @@ export const elevateReplayTrack3D = (
       points[0].z - points[points.length - 1].z,
     );
   if (!Number.isFinite(total) || total <= 0) return { points: trimLapOverlap3D(points) };
-  // Exaggerate relief so grades and the overpass read at miniature overview scale.
-  const scale = (total / elevation.geometry.referencePlanarLengthRaw) * REPLAY_ELEVATION_SCALE_3D;
+  // Heights keep the scale of the plan, so grades are as steep as the real ones.
+  const scale = total / elevation.geometry.referencePlanarLengthRaw;
   const crossing = elevation.crossing;
   const upperProgress = crossing?.upperProgress ?? 0;
   const halfLength = 0.045;
@@ -145,7 +144,7 @@ export const elevateReplayTrack3D = (
 /** The drawn road's fixed half width in world units. */
 const ROAD_HALF_WIDTH_3D = 0.0045;
 /** Steepest drawn pit lane; only entry and exit roads come near it. */
-const PIT_GRADE = 0.14;
+const PIT_GRADE = 0.085;
 
 /**
  * Heights for a recorded pit lane, taken only from the road between its own entry and exit:

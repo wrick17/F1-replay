@@ -51,6 +51,9 @@ export type TimelineEvent = {
   data: unknown;
 };
 
+/** A numbered corner on the replay plane. */
+export type TrackCorner = { turn: string; name?: string; x: number; y: number };
+
 export type TrackViewProps = {
   surroundings?: CircuitSurroundings | null;
   trackPath: NormalizedPosition[];
