@@ -1025,3 +1025,7 @@ export const rectanglesOverlap3D = (a: Rectangle3D, b: Rectangle3D, gap = 0) => 
   }
   return true;
 };
+
+/** World units per metre; bundles carry the fitted value, other replays use the typical one. */
+export const replayMetersToWorld3D = (surroundings?: { metersToWorld: number } | null) =>
+  surroundings?.metersToWorld ?? 0.0006;

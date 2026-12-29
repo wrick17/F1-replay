@@ -7,6 +7,8 @@ export type ReplayController = {
   speed: number;
   setSpeed: (value: number) => void;
   togglePlay: () => void;
+  /** Whether the replay is meant to play, also while it waits for data. */
+  wantsToPlay: () => boolean;
   seekTo: (timestampMs: number) => void;
 };
 
@@ -127,6 +129,8 @@ export const useReplayController = ({
     setIsPlaying(true);
   }, [currentTimeMs, loadedEndMs, loadedStartMs, stop]);
 
+  const wantsToPlay = useCallback(() => playbackIntentRef.current, []);
+
   const seekTo = useCallback(
     (timestampMs: number) => {
       const clamped = Math.min(Math.max(timestampMs, startTimeMs), endTimeMs);
@@ -146,5 +150,14 @@ export const useReplayController = ({
     [cancelFrame, endTimeMs, loadedEndMs, loadedStartMs, startTimeMs],
   );
 
-  return { currentTimeMs, isPlaying, isBuffering, speed, setSpeed, togglePlay, seekTo };
+  return {
+    currentTimeMs,
+    isPlaying,
+    isBuffering,
+    speed,
+    setSpeed,
+    togglePlay,
+    wantsToPlay,
+    seekTo,
+  };
 };

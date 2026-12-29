@@ -1,37 +1,76 @@
 import { expect, it, mock } from "bun:test";
 import { handleReplayShortcut } from "modules/replay/hooks/useKeyboardShortcuts";
 
-it("replay hotkeys override focused controls and native navigation, preserving browser combinations", () => {
+function shortcuts(driving = false) {
   const actions = {
-    currentTimeMs: 100000, skipIntervalMs: 10000,
-    togglePlay: mock(() => {}), seekTo: mock((_time: number) => {}),
-    cycleSpeed: mock(() => {}), toggleRadio: mock(() => {}),
-    cycleSkipInterval: mock(() => {}), toggleTimelineExpanded: mock(() => {}),
-    nextRound: mock(() => {}), prevRound: mock(() => {}),
-    nextYear: mock(() => {}), prevYear: mock(() => {}),
-    nextSession: mock(() => {}), prevSession: mock(() => {}),
+    activate: mock((_key: string) => {}),
+    nextRound: mock(() => {}),
+    prevRound: mock(() => {}),
+    nextYear: mock(() => {}),
+    prevYear: mock(() => {}),
+    nextSession: mock(() => {}),
+    prevSession: mock(() => {}),
   };
   const press = (key: string, extra = {}) => {
-    const e = { key, target: { tagName: "INPUT", type: "range" },
-      preventDefault: mock(() => {}), stopPropagation: mock(() => {}), ...extra };
-    handleReplayShortcut(e as unknown as KeyboardEvent, actions);
+    const e = { key, preventDefault: mock(() => {}), stopPropagation: mock(() => {}), ...extra };
+    handleReplayShortcut(e as unknown as KeyboardEvent, actions, driving);
     return e;
   };
-  expect(press(" ").preventDefault).toHaveBeenCalled();
-  expect(actions.togglePlay).toHaveBeenCalledTimes(1);
-  press(" ", { repeat: true });
-  expect(actions.togglePlay).toHaveBeenCalledTimes(1);
-  press("ArrowRight");
-  expect(actions.seekTo).toHaveBeenLastCalledWith(110000);
-  press("ArrowLeft");
-  expect(actions.seekTo).toHaveBeenLastCalledWith(90000);
+  return { actions, press };
+}
+
+it("keeps navigation, native controls and browser combinations free", () => {
+  const { actions, press } = shortcuts();
   for (const key of ["Tab", "Enter", "Home", "End"]) {
     const e = press(key);
-    expect(e.preventDefault).toHaveBeenCalled();
-    expect(e.stopPropagation).toHaveBeenCalled();
+    expect(e.preventDefault).not.toHaveBeenCalled();
+    expect(e.stopPropagation).not.toHaveBeenCalled();
   }
+  for (const modifier of ["ctrlKey", "metaKey", "altKey"]) {
+    expect(press("s", { [modifier]: true }).preventDefault).not.toHaveBeenCalled();
+  }
+  for (const selector of ["select", "input", ".sound-test"]) {
+    const target = { closest: (query: string) => query.includes(selector) };
+    expect(press("d", { target }).preventDefault).not.toHaveBeenCalled();
+    expect(press("ArrowUp", { target }).preventDefault).not.toHaveBeenCalled();
+  }
+  expect(actions.activate).not.toHaveBeenCalled();
+  expect(actions.prevRound).not.toHaveBeenCalled();
   press("ArrowUp", { shiftKey: true, metaKey: true });
   expect(actions.nextSession).toHaveBeenCalledTimes(1);
-  expect(press("s", { metaKey: true }).preventDefault).not.toHaveBeenCalled();
-  expect(actions.cycleSpeed).not.toHaveBeenCalled();
+  press("ArrowDown", { shiftKey: true, ctrlKey: true });
+  expect(actions.prevSession).toHaveBeenCalledTimes(1);
+  press("ArrowUp", { shiftKey: true });
+  expect(actions.nextYear).toHaveBeenCalledTimes(1);
+  press("ArrowDown");
+  expect(actions.nextRound).toHaveBeenCalledTimes(1);
+});
+
+it("routes replay and camera keys to their buttons, repeating only movement", () => {
+  const { actions, press } = shortcuts();
+  expect(press(" ").preventDefault).toHaveBeenCalled();
+  for (const key of [" ", "d", "v", "o", "p", "f", "n", "s", "m", "i", "e", "t", "r"])
+    press(key, { repeat: true });
+  expect(actions.activate).toHaveBeenCalledTimes(1);
+  expect(actions.activate).toHaveBeenCalledWith("Space");
+  for (const key of ["d", "v", "o", "p", "f", "n", "s", "m", "i", "e", "t", "r"]) {
+    press(key);
+    expect(actions.activate).toHaveBeenLastCalledWith(key.toUpperCase());
+  }
+  for (const key of ["ArrowLeft", "ArrowRight", "[", "]", "=", "+", "-"]) {
+    press(key, { repeat: true });
+    expect(actions.activate).toHaveBeenLastCalledWith(key === "+" ? "=" : key);
+  }
+});
+
+it("driving leaves steering, gears, reset and brake to the car", () => {
+  const { actions, press } = shortcuts(true);
+  for (const key of ["w", "a", "s", "d", "ArrowLeft", "ArrowUp", "q", "e", "r", "v", "p"]) {
+    expect(press(key).preventDefault).not.toHaveBeenCalled();
+  }
+  for (const key of ["l", "Escape", "g", "c", "h", "n", "f"]) {
+    press(key);
+    press(key, { repeat: true });
+  }
+  expect(actions.activate.mock.calls.flat()).toEqual(["L", "Escape", "G", "C", "H", "N", "F"]);
 });

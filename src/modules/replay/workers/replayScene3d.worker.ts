@@ -79,6 +79,9 @@ self.onmessage = ({ data: message }: MessageEvent<ReplaySceneRequest3D>) => {
           onFollow: report("onFollow"),
           onTakeover: report("onTakeover"),
           onTourEnd: report("onTourEnd"),
+          onGame: report("onGame"),
+          onAudioPlace: report("onAudioPlace"),
+          onAudioFrame: report("onAudioFrame"),
           onError: report("onError"),
         },
       );

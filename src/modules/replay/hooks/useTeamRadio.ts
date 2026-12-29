@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { getRadioAudioElement, resumeRadioAudioContext } from "../services/radioAudio.service";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getRadioAudioElement } from "../services/radioAudio.service";
 import type { OpenF1TeamRadio, TimedSample } from "../types/openf1.types";
 
 type UseTeamRadioResult = {
@@ -22,6 +22,8 @@ export const useTeamRadio = (): UseTeamRadioResult => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
+      audioRef.current.onplaying = null;
+      audioRef.current.onpause = null;
       audioRef.current.onended = null;
       audioRef.current.onerror = null;
     }
@@ -29,6 +31,17 @@ export const useTeamRadio = (): UseTeamRadioResult => {
     setCurrentRadio(null);
     setIsAudioPlaying(false);
     setPlaybackError(false);
+  }, []);
+
+  useEffect(() => stopRadio, [stopRadio]);
+
+  const start = useCallback((audio: HTMLAudioElement) => {
+    setPlaybackError(false);
+    audio.play().catch((error) => {
+      if (audioRef.current !== audio || error?.name === "AbortError") return;
+      setPlaybackError(true);
+      setIsAudioPlaying(false);
+    });
   }, []);
 
   const playRadio = useCallback(
@@ -41,31 +54,17 @@ export const useTeamRadio = (): UseTeamRadioResult => {
       audio.currentTime = 0;
       audioRef.current = audio;
       setCurrentRadio(radio);
-      setPlaybackError(false);
-
-      audio.onended = () => {
-        setCurrentRadio(null);
-        setIsAudioPlaying(false);
-        audioRef.current = null;
-      };
-
+      audio.onplaying = () => setIsAudioPlaying(!audio.paused);
+      audio.onpause = () => setIsAudioPlaying(false);
+      audio.onended = stopRadio;
       audio.onerror = () => {
         setPlaybackError(true);
         setIsAudioPlaying(false);
       };
 
-      audio
-        .play()
-        .then(async () => {
-          await resumeRadioAudioContext();
-          setIsAudioPlaying(true);
-        })
-        .catch(() => {
-          setPlaybackError(true);
-          setIsAudioPlaying(false);
-        });
+      start(audio);
     },
-    [stopRadio],
+    [start, stopRadio],
   );
 
   const pauseRadio = useCallback(() => {
@@ -77,18 +76,9 @@ export const useTeamRadio = (): UseTeamRadioResult => {
 
   const resumeRadio = useCallback(() => {
     if (audioRef.current && !isAudioPlaying && currentRadio) {
-      audioRef.current
-        .play()
-        .then(async () => {
-          await resumeRadioAudioContext();
-          setIsAudioPlaying(true);
-        })
-        .catch(() => {
-          setPlaybackError(true);
-          setIsAudioPlaying(false);
-        });
+      start(audioRef.current);
     }
-  }, [isAudioPlaying, currentRadio]);
+  }, [isAudioPlaying, currentRadio, start]);
 
   return {
     currentRadio,

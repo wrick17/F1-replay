@@ -7,6 +7,7 @@ import {
   Fn,
   float,
   getViewPosition,
+  If,
   interleavedGradientNoise,
   lights,
   max,
@@ -43,6 +44,7 @@ import {
   Scene,
   type SpotLight,
   SRGBColorSpace,
+  Vector2,
   type Vector3,
   Vector4,
   VolumeNodeMaterial,
@@ -52,7 +54,10 @@ import { replayDaylight3D } from "./replayAtmosphere3d.util";
 import type { ReplayEnvironment } from "./replayEnvironment.util";
 
 /** Glass panels the picture can be frosted behind: header, playback, timing and telemetry. */
-const MAX_GLASS_PANELS = 4;
+const MAX_GLASS_PANELS = 5;
+/** Nothing of a car reaches further than this from its own camera. */
+const CAR_REACH_M = 3.7;
+const RUSH_SAMPLES = 8;
 /** Left, top, right and bottom as shares of the picture. */
 export type ReplayGlassPanel3D = [number, number, number, number];
 
@@ -198,6 +203,36 @@ export const createReplayVolumetricLighting3D = ({
     return inside;
   });
 
+  /** Metres travelled while the shutter is open, in world units; zero switches the blur off. */
+  const rush = uniform(0);
+  /** Where on the picture the camera is heading. */
+  const heading = uniform(new Vector2(0.5, 0.5));
+  const carReach = CAR_REACH_M * metersToWorld;
+  /** Smears what rushes past an onboard camera, more the nearer it is. Its own car stays sharp. */
+  const rushing = Fn(() => {
+    const color = sceneColor.rgb.toVar();
+    If(rush.greaterThan(0), () => {
+      const past = (depth: Node<"float">) => smoothstep(carReach, carReach * 1.4, depth);
+      const depth = viewDepth(sceneDepth.sample(screenUV).r).toVar();
+      const smear = screenUV
+        .sub(heading)
+        .mul(rush.div(max(depth, carReach)).min(0.25))
+        .mul(past(depth))
+        .toVar();
+      const grain = interleavedGradientNoise(screenCoordinate);
+      const total = color.toVar();
+      const weight = float(1).toVar();
+      for (let index = 0; index < RUSH_SAMPLES; index++) {
+        const at = screenUV.add(smear.mul(grain.add(index).div(RUSH_SAMPLES).sub(0.5))).clamp();
+        const share = past(viewDepth(sceneDepth.sample(at).r));
+        total.addAssign(sceneColor.sample(at).rgb.mul(share));
+        weight.addAssign(share);
+      }
+      color.assign(total.div(weight));
+    });
+    return color;
+  });
+
   const shading = uniform(0.8);
   let active = false,
     occluded = isWebGPU;
@@ -208,7 +243,7 @@ export const createReplayVolumetricLighting3D = ({
     const made = pipelines.get(key);
     if (made) return made;
     const glass = behindGlass().toVar();
-    const picture = mix(sceneColor.rgb, frosted.rgb, glass).toVar();
+    const picture = mix(rushing(), frosted.rgb, glass).toVar();
     // Lamps mirrored in standing water far outshine the road; compress only what is above white.
     const peak = max(max(picture.r, picture.g), picture.b);
     const over = max(peak.sub(0.55), 0);
@@ -240,6 +275,11 @@ export const createReplayVolumetricLighting3D = ({
       glassPanels.forEach((panel, index) => {
         panel.fromArray(panels[index] ?? [0, 0, 0, 0]);
       });
+    },
+    /** World units travelled per exposure, and the picture's vanishing point as shares of it. */
+    setRush: (travelled: number, x: number, y: number) => {
+      rush.value = travelled;
+      heading.value.set(x, y);
     },
     /** Contact shading is the first effect a slow device loses. */
     setOcclusion: (enabled: boolean) => {

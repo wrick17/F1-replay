@@ -13,7 +13,8 @@ export const ReplayLegacyRedirectPage = () => {
     }
 
     const nextHref = buildReplayHref(selection.year, selection.round, selection.sessionType);
-    window.location.replace(nextHref);
+    const dev = new URLSearchParams(window.location.search).get("dev");
+    window.location.replace(dev === "1" || dev === "0" ? `${nextHref}?dev=${dev}` : nextHref);
   }, []);
 
   return (

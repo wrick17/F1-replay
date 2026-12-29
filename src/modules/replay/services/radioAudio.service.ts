@@ -9,7 +9,7 @@ const audioCache = new Map<string, HTMLAudioElement>();
 const analyserCache = new Map<string, RadioAnalyser>();
 let audioContext: AudioContext | null = null;
 
-const getAudioContext = () => {
+export const getAudioContext = () => {
   if (typeof window === "undefined") {
     return null;
   }
@@ -20,7 +20,11 @@ const getAudioContext = () => {
     return null;
   }
   if (!audioContext) {
-    audioContext = new Context();
+    try {
+      audioContext = new Context();
+    } catch {
+      return null;
+    }
   }
   return audioContext;
 };
@@ -92,11 +96,11 @@ export const ensureRadioAnalyser = (url: string) => {
 
 export const resumeRadioAudioContext = async () => {
   const context = getAudioContext();
-  if (context && context.state === "suspended") {
+  if (context && context.state !== "running" && context.state !== "closed") {
     try {
       await context.resume();
-    } catch (error) {
-      console.warn("Failed to resume audio context", error);
+    } catch {
+      // Autoplay can still be blocked. Retry on the next gesture.
     }
   }
 };

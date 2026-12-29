@@ -23,6 +23,12 @@ import {
   Vector3,
   WebGPURenderer,
 } from "three/webgpu";
+import type { AudioCar, AudioFrame, AudioPlace } from "../audio/audio.types";
+import { tyreSlip } from "../audio/carSound.util";
+import { TRACK_TIME_GAP_MS } from "../constants/replay.constants";
+import type { GameInput, GameOptions, GameStats } from "../game/game.types";
+import { createGameScene3D, gamePlaceOf } from "../game/gameScene3d.util";
+import { normalizeBrakePercent } from "../services/carTelemetry.service";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
 import type { TrackCorner, TrackViewProps } from "../types/replay.types";
@@ -58,6 +64,8 @@ import {
   REPLAY_CLUSTERED_LIGHT_LIMIT_3D,
   type ReplayWorld3D,
 } from "./replayWorld3d.util";
+import { STREET_CIRCUITS_3D } from "./replayWorldContext3d.util";
+import { findSampleAtTime } from "./telemetry.util";
 import { getTrackBounds3D, PIT_LANE_3D, type TrackPoint3D, toTrackPoints3D } from "./track3d.util";
 
 /** Everything that changes while the replay runs. Only changed fields are sent. */
@@ -71,6 +79,10 @@ export type ReplaySceneFrame3D = Pick<
   follow: number | null;
   /** The camera flies along the lap by itself. */
   tour: boolean;
+  /** The camera rides on the followed or driven car. */
+  onboard: boolean;
+  soundActive?: boolean;
+  seekId?: number;
 };
 
 export type ReplaySavedView3D = {
@@ -126,6 +138,10 @@ export type ReplaySceneCallbacks3D = {
   onTakeover: () => void;
   /** The user took the camera during a tour. */
   onTourEnd: () => void;
+  onAudioPlace: (place: AudioPlace) => void;
+  onAudioFrame: (frame: AudioFrame) => void;
+  /** About ten times a second while driving; null when the chosen driver cannot be driven. */
+  onGame: (stats: GameStats | null) => void;
   onError: (message: string) => void;
 };
 
@@ -135,6 +151,21 @@ const OVERVIEW_CAR_LENGTH = 0.0059;
 const CHASE = { height: 12, behind: 25, target: 0.6 };
 /** Cars park nose out, so a garage is watched from the lane, low enough to look inside. */
 const GARAGE_VIEW = { height: 3.6, behind: -13, target: 0.6 };
+/**
+ * The camera above a car's air intake, as in the broadcast: metres from the middle of its floor.
+ * A wide view close to the road, wider still at speed, is what makes the speed felt.
+ */
+const ONBOARD = {
+  eye: [0, 1.3, -0.55],
+  aim: [0, 0.35, 8],
+  fov: 60,
+  fastFov: 82,
+  topSpeed: 92,
+  near: 0.15,
+  shutter: 1 / 36,
+  /** How far the aim shakes at top speed. */
+  shake: 0.014,
+} as const;
 const FOLLOW_SECONDS = 1.3;
 /** Time constant of the zoom and orbit buttons; they arrive after about three of these. */
 const GLIDE_SECONDS = 0.12;
@@ -315,6 +346,15 @@ export const createReplayScene3D = (
     callbacks.onTourEnd();
   };
 
+  /** The driving game takes over the cars and the camera while it runs. */
+  let gameScene: ReturnType<typeof createGameScene3D> | undefined;
+  /** The replay's own view during a game, else null. */
+  let parkedView: (ReplaySavedView3D & { lift: number; liftSpeed: number; fov: number }) | null =
+    null;
+  /** The driver played as. */
+  let playing: number | null = null;
+  let replayPoses: ReadonlyMap<number, ReplayCarPose3D> = new Map();
+
   let carModel: Awaited<ReturnType<typeof loadReplayCarModel3D>> | undefined;
   let volumetric: ReturnType<typeof createReplayVolumetricLighting3D> | undefined;
   const cars = new Map<number, Group>();
@@ -356,24 +396,67 @@ export const createReplayScene3D = (
   // Between the 2D map (0) and the user's own view (1).
   let approach = 1;
   let mapView: ReplayMapView3D | null = null;
-  const ownView = { position: new Vector3(), target: new Vector3() };
+  const ownView = { position: new Vector3(), target: new Vector3(), fov: camera.fov };
   let blended = false;
-  /** The user's own view is kept aside while the picture is on its way to or from the 2D map. */
+  /** The user's own view is kept aside on board, and on the way to or from the 2D map. */
   const restoreOwnView = () => {
     if (!blended) return;
     blended = false;
     camera.position.copy(ownView.position);
     controls.target.copy(ownView.target);
+    camera.fov = ownView.fov;
+  };
+  const keepOwnView = () => {
+    ownView.position.copy(camera.position);
+    ownView.target.copy(controls.target);
+    ownView.fov = camera.fov;
+    blended = true;
+  };
+  /** The car the camera rides on, or null. A parked car is watched from the lane instead. */
+  const ridden = () => {
+    const driver = playing ?? frame.follow;
+    if (!frame.onboard || driver === null || touring || approach < 1) return null;
+    const car = cars.get(driver);
+    return car?.visible && (playing !== null || !inGarage) ? { driver, car } : null;
+  };
+  const rideAlong = () => {
+    const ride = ridden();
+    if (!ride || !carModel) return void volumetric?.setRush(0, 0.5, 0.5);
+    keepOwnView();
+    const { car } = ride;
+    const eye = carModel.toWorld(car, new Vector3(...ONBOARD.eye));
+    camera.position.copy(eye);
+    const { speed = 0, time = 0 } = drawn.get(ride.driver) ?? {};
+    const share = reducedMotion ? 0 : MathUtils.clamp(speed / ONBOARD.topSpeed, 0, 1);
+    const shake = ONBOARD.shake * share * share;
+    const aim = new Vector3(...ONBOARD.aim);
+    aim.x += shake * 0.6 * Math.sin(time * 71);
+    aim.y += shake * (Math.sin(time * 97) + 0.5 * Math.sin(time * 151));
+    controls.target.copy(carModel.toWorld(car, aim));
+    camera.fov = MathUtils.lerp(ONBOARD.fov, ONBOARD.fastFov, share * share);
+    camera.up.copy(UP).applyQuaternion(car.quaternion);
+    camera.lookAt(controls.target);
+    camera.up.copy(UP);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(car.quaternion).add(eye).project(camera);
+    volumetric?.setRush(
+      reducedMotion ? 0 : Math.max(0, speed) * ONBOARD.shutter * metersToWorld,
+      0.5 + ahead.x / 2,
+      0.5 - ahead.y / 2,
+    );
   };
   const blendWithMap = () => {
     if (approach >= 1 || !mapView) return;
-    ownView.position.copy(camera.position);
-    ownView.target.copy(controls.target);
-    blended = true;
+    keepOwnView();
     mapViewCamera3D(camera, controls.target, mapView, size, overviewTarget.y, approach);
   };
 
   const saveView = (): ReplaySavedView3D => {
+    if (parkedView) {
+      const { position, target, follow, yaw, overview } = parkedView;
+      return { position, target, follow, yaw, overview };
+    }
     const position = (blended ? ownView.position : camera.position).clone();
     position.y -= lift;
     return {
@@ -441,11 +524,9 @@ export const createReplayScene3D = (
     const reach = camera.position.distanceTo(controls.target);
     // A steep hillside below the camera must not reach in front of the near plane.
     const above = camera.position.y - world.terrainY(camera.position.x, camera.position.z);
-    camera.near = MathUtils.clamp(
-      Math.min(reach * 0.08, above * 0.3),
-      0.35 * metersToWorld,
-      span * 0.1,
-    );
+    camera.near = ridden()
+      ? ONBOARD.near * metersToWorld
+      : MathUtils.clamp(Math.min(reach * 0.08, above * 0.3), 0.35 * metersToWorld, span * 0.1);
     camera.far = reach + span * 12;
     camera.updateProjectionMatrix();
   };
@@ -535,27 +616,11 @@ export const createReplayScene3D = (
     stats.followYaw = yaw.toFixed(6);
   };
 
-  const updateCars = (seconds = 0, flightSeconds = seconds) => {
-    steeringSettling = false;
+  let drawn = replayPoses;
+  const drawCars = (poses: ReadonlyMap<number, ReplayCarPose3D>) => {
+    drawn = poses;
     if (!carModel) return;
-    const { driverStates, environment, telemetry, data, selectedDrivers, driverNames } = frame;
-    const replayTime = environment.timeMs;
-    const elapsed = previousReplayTime === null ? 0 : replayTime - previousReplayTime;
-    const seeking = previousReplayTime !== null && (elapsed < 0 || elapsed > 1000);
-    previousReplayTime = replayTime;
-    const metersAway = camera.position.distanceTo(controls.target) / metersToWorld;
-    const growth = MathUtils.smoothstep(Math.log(metersAway), Math.log(70), Math.log(1400));
-    const overviewScale = MathUtils.lerp(1, 1 / realCarScale, growth);
-    const poses = motion.update({
-      driverStates,
-      environment,
-      telemetry,
-      data,
-      cameraPosition: camera.position,
-      reducedMotion,
-      wetness: environment.rainfall,
-      overviewScale,
-    });
+    const { driverStates, selectedDrivers, driverNames } = frame;
     for (const [number, car] of cars) if (!poses.has(number)) car.visible = false;
     for (const [driverNumber, pose] of poses) {
       const state = driverStates[driverNumber];
@@ -583,6 +648,32 @@ export const createReplayScene3D = (
       bodyMaterial.emissive.set(selected ? state.color : 0x000000);
       bodyMaterial.emissiveIntensity = selected ? 0.2 : 0;
     }
+  };
+
+  const updateCars = (seconds = 0, flightSeconds = seconds) => {
+    steeringSettling = false;
+    if (!carModel) return;
+    const { driverStates, environment, telemetry, data } = frame;
+    const replayTime = environment.timeMs;
+    const elapsed = previousReplayTime === null ? 0 : replayTime - previousReplayTime;
+    const seeking = previousReplayTime !== null && (elapsed < 0 || elapsed > 1000);
+    previousReplayTime = replayTime;
+    const metersAway = camera.position.distanceTo(controls.target) / metersToWorld;
+    const growth = MathUtils.smoothstep(Math.log(metersAway), Math.log(70), Math.log(1400));
+    const ride = ridden();
+    const overviewScale = ride ? 1 : MathUtils.lerp(1, 1 / realCarScale, growth);
+    const poses = motion.update({
+      driverStates,
+      environment,
+      telemetry,
+      data,
+      cameraPosition: ride ? ride.car.position : camera.position,
+      reducedMotion,
+      wetness: environment.rainfall,
+      overviewScale,
+    });
+    replayPoses = poses;
+    drawCars(poses);
     world.updatePitCrews([...poses.values()].flatMap((pose) => pose.pit ?? []));
     // Lets rain slant towards a camera that travels with a car.
     const pose = frame.follow === null ? undefined : poses.get(frame.follow);
@@ -597,6 +688,56 @@ export const createReplayScene3D = (
     );
   };
 
+  /** Drives on and follows the player's car; the replay and its camera wait. */
+  const playGame = (seconds: number) => {
+    if (!gameScene) return;
+    const poses = gameScene.move(seconds, camera.position);
+    drawCars(poses);
+    gameScene.look(seconds, camera, controls.target);
+    const own = playing === null ? undefined : poses.get(playing);
+    travel.set(0, 0, own?.speed ?? 0).applyAxisAngle(UP, own?.yaw ?? 0);
+    const report = gameScene.takeStats();
+    if (report) callbacks.onGame(report);
+  };
+  const startGame = (options: GameOptions) => {
+    const { driverStates, data, environment } = frame;
+    restoreOwnView();
+    endTour();
+    const from = {
+      driverStates,
+      data,
+      telemetry: frame.telemetry,
+      timeMs: environment.timeMs,
+      wetness: environment.rainfall,
+    };
+    if (!gameScene?.start(options, from, replayPoses, camera.position, controls.target))
+      return false;
+    parkedView ??= { ...saveView(), lift, liftSpeed, fov: camera.fov };
+    playing = options.driver;
+    stopGlide();
+    overview = false;
+    lift = 0;
+    liftSpeed = 0;
+    camera.fov = gameScene.fov;
+    return true;
+  };
+  /** Back to the replay exactly as it was left. */
+  const stopGame = () => {
+    if (!parkedView) return;
+    restoreOwnView();
+    gameScene?.stop();
+    playing = null;
+    ({ lift, liftSpeed, overview } = parkedView);
+    camera.fov = parkedView.fov;
+    camera.position.fromArray(parkedView.position);
+    camera.position.y += lift;
+    controls.target.fromArray(parkedView.target);
+    camera.lookAt(controls.target);
+    parkedView = null;
+    // The window may have changed its size in the meantime.
+    if (overview && frame.follow === null) resetOverview();
+  };
+
   /** Raise the camera over whatever stands below it or in front of its target. */
   const applyLift = (seconds: number) => {
     const distance = camera.position.distanceTo(controls.target);
@@ -604,12 +745,12 @@ export const createReplayScene3D = (
       (camera.position.x - controls.target.x) * Math.sin(followedYaw) +
       (camera.position.z - controls.target.z) * Math.cos(followedYaw);
     // From the lane, a parked car is seen through its garage door, under the roof.
-    const throughDoor = inGarage && ahead > distance * 0.6;
+    const throughDoor = inGarage && playing === null && ahead > distance * 0.6;
     const { required, eased } = cameraLift3D(
       camera.position,
       controls.target,
-      // A tour already flies over what covers the road.
-      throughDoor || touring ? world.terrainY : clearance,
+      // A tour already flies over what covers the road, and a driver goes under it.
+      throughDoor || touring || playing !== null ? world.terrainY : clearance,
       // From far away, stay well above hills that would otherwise fill the picture.
       throughDoor ? metersToWorld : Math.max(2.6 * metersToWorld, distance * 0.05),
     );
@@ -662,9 +803,12 @@ export const createReplayScene3D = (
     const current = frame;
     const width = Math.max(size.width, 1);
     const height = Math.max(size.height, 1);
+    const own = ridden()?.driver ?? playing;
     const occupied: Array<{ x: number; y: number; width: number; height: number }> = [];
+    for (const [number, car] of cars)
+      if (number === own && car.userData.caption) car.userData.caption.visible = false;
     const ordered = [...cars.entries()]
-      .filter(([, car]) => car.visible)
+      .filter(([number, car]) => car.visible && number !== own)
       .sort(
         ([a], [b]) =>
           Number(b === frame.follow) - Number(a === frame.follow) ||
@@ -678,6 +822,8 @@ export const createReplayScene3D = (
       if (!caption) continue;
       caption.visible = false;
       const distance = camera.position.distanceTo(car.position);
+      // Names show through walls, so while driving only the cars close by have one.
+      if (own !== null && distance > 250 * metersToWorld) continue;
       const worldPerPixel = (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * distance) / height;
       // Sit just above the car as it appears on screen, clear of its nose from any angle.
       const meter = car.scale.x / realScaleUnit;
@@ -820,6 +966,96 @@ export const createReplayScene3D = (
     if (unfinished) start();
   };
 
+  let audioCut = true;
+  let sentPlace = false;
+  let previousAudio = -Infinity;
+  let resets = 0;
+  const lastEar = new Vector3();
+  const audioCars: AudioCar[] = [];
+  const sendAudio = (now: number) => {
+    const game = gameScene?.game;
+    if (!frame.soundActive) {
+      game?.contacts.clear();
+      return;
+    }
+    const m = metersToWorld;
+    if (!sentPlace) {
+      callbacks.onAudioPlace({
+        nature: STREET_CIRCUITS_3D.has(init.circuitKey ?? 0) ? 0.1 : 1,
+      });
+      sentPlace = true;
+    }
+    const cut = audioCut || resets !== (game?.resetCount ?? 0);
+    const dt = now - previousAudio;
+    if (!cut && dt < 33) return;
+    resets = game?.resetCount ?? 0;
+    const { timeMs, rainfall, windSpeed, localHour } = frame.environment;
+    const { x, y, z } = camera.position;
+    const rate = !cut && dt > 0 ? 1000 / (dt * m) : 0;
+    let count = 0;
+    for (const [id, pose] of drawn) {
+      const view = game?.views.get(id);
+      const samples = !game && frame.telemetry?.byDriver[id];
+      const sample = samples ? findSampleAtTime(samples, timeMs) : null;
+      const data =
+        sample && sample.timestampMs <= timeMs && timeMs - sample.timestampMs <= TRACK_TIME_GAP_MS
+          ? sample
+          : null;
+      const player = game && id === playing;
+      audioCars[count] ??= {} as AudioCar;
+      const car = audioCars[count];
+      count++;
+      car.id = id;
+      car.x = pose.position.x / m;
+      car.y = pose.position.y / m;
+      car.z = pose.position.z / m;
+      car.yaw = pose.yaw;
+      car.speed = pose.speed;
+      // Rivals use a pace model. Their starting gear is never updated.
+      car.gear = player ? game.gear : (data?.gear ?? null);
+      car.rpm = player ? game.rpm : (data?.rpm ?? null);
+      car.gearExact = !!player;
+      car.throttle = view
+        ? pose.throttle
+        : data
+          ? MathUtils.clamp(data.throttle / 100, 0, 1)
+          : null;
+      car.brake = view ? pose.braking : data ? normalizeBrakePercent(data.brake) / 100 : null;
+      car.slip = view
+        ? tyreSlip(pose.speed, view.car.vx * Math.cos(pose.yaw) - view.car.vz * Math.sin(pose.yaw))
+        : 0;
+      car.surface = view && gameScene ? gameScene.surfaceAt(view.place) : "road";
+      car.running =
+        !!game ||
+        (pose.pit?.state !== "garage" && frame.driverStates[id]?.locationStatus !== "stale");
+    }
+    audioCars.length = count;
+    callbacks.onAudioFrame({
+      timeS: game?.elapsed ?? timeMs / 1000,
+      cut,
+      camera: {
+        x: x / m,
+        y: y / m,
+        z: z / m,
+        rightX: camera.matrixWorld.elements[0],
+        rightZ: camera.matrixWorld.elements[2],
+        vx: touring ? (x - lastEar.x) * rate : travel.x,
+        vy: touring ? (y - lastEar.y) * rate : travel.y,
+        vz: touring ? (z - lastEar.z) * rate : travel.z,
+        heightM: (y - world.terrainY(x, z)) / m,
+      },
+      cars: audioCars,
+      contacts: game ? [...game.contacts.values()] : [],
+      rain: rainfall,
+      windSpeed,
+      localHour,
+    });
+    game?.contacts.clear();
+    lastEar.copy(camera.position);
+    previousAudio = now;
+    audioCut = false;
+  };
+
   /** Moves and draws everything once; true when the next frame will differ. */
   const drawFrame = (now: number) => {
     restoreOwnView();
@@ -832,6 +1068,7 @@ export const createReplayScene3D = (
     // The lift is added after the controls run, so it never feeds back into them.
     camera.position.y -= lift;
     if (touring !== frame.tour) {
+      audioCut = true;
       touring = frame.tour;
       if (touring) {
         overview = false;
@@ -840,7 +1077,8 @@ export const createReplayScene3D = (
     }
     // A flight keeps to the clock when frames are slow, or it would hang half way.
     const flightSeconds = MathUtils.clamp(interval / 1000, 0, 0.2);
-    updateCars(seconds, flightSeconds);
+    if (playing !== null) playGame(flightSeconds);
+    else updateCars(seconds, flightSeconds);
     if (touring) tour?.move(interval > 250 ? 0 : flightSeconds, camera.position, controls.target);
     if (followTransition > 0 || touring) stopGlide();
     // The first frame after a rest has no useful interval of its own.
@@ -851,21 +1089,26 @@ export const createReplayScene3D = (
       glide,
       reducedMotion ? 1 : 1 - Math.exp(-glideSeconds / GLIDE_SECONDS),
     );
-    const controlsChanged = controls.update();
-    controls.maxDistance = constrainMapCamera3D(
-      camera,
-      controls.target,
-      surroundings?.coverage,
-      overviewTarget,
-      span,
-      controls.minDistance,
-      overviewDistance * 2,
-    );
+    let controlsChanged = false;
+    if (playing === null) {
+      controlsChanged = controls.update();
+      controls.maxDistance = constrainMapCamera3D(
+        camera,
+        controls.target,
+        surroundings?.coverage,
+        overviewTarget,
+        span,
+        controls.minDistance,
+        overviewDistance * 2,
+      );
+    }
     applyLift(seconds);
     const moved = cameraPosition.distanceToSquared(camera.position) > 1e-12;
     blendWithMap();
+    rideAlong();
     updateDepthRange();
     camera.updateMatrixWorld();
+    sendAudio(now);
     updateLabels();
     if (touring) tour?.placeSigns(camera, size.height);
     updateScene();
@@ -897,6 +1140,15 @@ export const createReplayScene3D = (
     stats.cameraTargetX = controls.target.x.toFixed(6);
     stats.cameraTargetY = controls.target.y.toFixed(6);
     stats.cameraTargetZ = controls.target.z.toFixed(6);
+    stats.followPlace =
+      frame.follow === null
+        ? "none"
+        : gamePlaceOf(
+            replayPoses.get(frame.follow),
+            frame.follow,
+            frame.data,
+            frame.environment.timeMs,
+          );
     stats.cameraPanning = String(controls.enablePan);
     reportStats();
     const gliding = glide.zoom !== 0 || glide.turn !== 0;
@@ -907,7 +1159,8 @@ export const createReplayScene3D = (
       moved ||
       gliding ||
       waiting ||
-      touring
+      touring ||
+      playing !== null
     );
   };
 
@@ -1074,6 +1327,13 @@ export const createReplayScene3D = (
       metersToWorld,
     });
     scene.add(tour.group);
+    gameScene = createGameScene3D({
+      plan: world.trackPlan,
+      metersToWorld,
+      terrainY: world.terrainY,
+      reducedMotion,
+    });
+    scene.add(gameScene.closures);
     carModel = await unlessAborted(carModelReady);
     await unlessAborted(rendererReady);
     loading.signal.throwIfAborted();
@@ -1164,6 +1424,13 @@ export const createReplayScene3D = (
 
   return {
     update: (changes: Partial<ReplaySceneFrame3D>) => {
+      if (
+        "follow" in changes ||
+        "seekId" in changes ||
+        "soundActive" in changes ||
+        "onboard" in changes
+      )
+        audioCut = true;
       Object.assign(frame, changes);
       start();
     },
@@ -1176,6 +1443,7 @@ export const createReplayScene3D = (
       render();
     },
     setActive: (next: boolean) => {
+      if (active !== next) audioCut = true;
       active = next;
       start();
     },
@@ -1185,8 +1453,19 @@ export const createReplayScene3D = (
       mapView = map ?? mapView;
       start();
     },
+    /** Starts the driving game as one of the drivers, or ends it with null. */
+    drive: (options: GameOptions | null) => {
+      audioCut = true;
+      if (!options) stopGame();
+      else if (!startGame(options)) callbacks.onGame(null);
+      start();
+    },
+    gameInput: (input: GameInput) => gameScene?.setInput(input),
     input: (event: ReplaySceneInput3D) => {
+      if (playing !== null) return;
       if (event.type === "click") return pickCar(event.clientX, event.clientY);
+      // The camera is bolted to the car.
+      if (ridden()) return;
       if (event.type === "pointerdown") {
         pointerDown = { x: event.clientX, y: event.clientY };
         panning = event.button === 2;
@@ -1202,18 +1481,22 @@ export const createReplayScene3D = (
       start();
     },
     orbit: (angle: number) => {
+      if (playing !== null || ridden()) return;
       endTour();
       overview = false;
       glide.turn += angle;
       start();
     },
     zoom: (factor: number) => {
+      if (playing !== null || ridden()) return;
       endTour();
       overview = false;
       glide.zoom += Math.log(factor);
       start();
     },
     reset: () => {
+      if (playing !== null) return;
+      audioCut = true;
       endTour();
       restoreOwnView();
       resetOverview();

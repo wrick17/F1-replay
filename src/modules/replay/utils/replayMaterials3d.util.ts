@@ -112,9 +112,7 @@ type Vec2Node = Node<"vec2">;
 type Vec3Node = Node<"vec3">;
 type Rgb = readonly [number, number, number];
 
-/** World units per metre; bundles carry the fitted value, other replays use the typical one. */
-export const replayMetersToWorld3D = (surroundings?: { metersToWorld: number } | null) =>
-  surroundings?.metersToWorld ?? 0.0006;
+export { replayMetersToWorld3D } from "./track3d.util";
 
 /**
  * Optional vertex attributes. A material falls back to world-space projection without them.

@@ -1,14 +1,7 @@
 import { useEffect, useRef } from "react";
 
 type KeyboardShortcutActions = {
-  togglePlay: () => void;
-  seekTo: (timestampMs: number) => void;
-  currentTimeMs: number;
-  skipIntervalMs: number;
-  cycleSpeed: () => void;
-  toggleRadio: () => void;
-  cycleSkipInterval: () => void;
-  toggleTimelineExpanded: () => void;
+  activate: (key: string) => void;
   nextRound: () => void;
   prevRound: () => void;
   nextYear: () => void;
@@ -17,58 +10,100 @@ type KeyboardShortcutActions = {
   prevSession: () => void;
 };
 
-// Replay owns keyboard input, including when a native control has focus.
-export const handleReplayShortcut = (e: KeyboardEvent, a: KeyboardShortcutActions) => {
-  const arrowVertical = e.key === "ArrowUp" || e.key === "ArrowDown";
-  const sessionCombo = arrowVertical && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey;
-  // Keep browser/OS combinations, except the app's documented session shortcut.
+export const ownsKeyboard = (target: EventTarget | null) =>
+  !!(target as Element | null)?.closest?.(
+    "select, input, textarea, [contenteditable], [role=slider], .sound-test",
+  );
+
+// Invoke the actual control, including during the cross-fade between two sets of panels.
+export function activateShortcut(key: string) {
+  const controls = document.querySelectorAll<HTMLElement>(
+    `.replay-shell [aria-keyshortcuts~="${key}"]`,
+  );
+  for (const control of controls) {
+    if (
+      control.closest("[inert]") ||
+      !control.getClientRects().length ||
+      getComputedStyle(control).visibility !== "visible"
+    )
+      continue;
+    if (control.getAttribute("aria-disabled") === "true") control.focus();
+    else control.click();
+    return;
+  }
+}
+
+const replayKeys = new Set([
+  "Space",
+  "ArrowLeft",
+  "ArrowRight",
+  "S",
+  "M",
+  "I",
+  "E",
+  "T",
+  "V",
+  "P",
+  "F",
+  "D",
+  "O",
+  "C",
+  "R",
+  "[",
+  "]",
+  "=",
+  "-",
+  "N",
+]);
+const driveKeys = new Set(["Escape", "L", "G", "C", "N", "F", "H"]);
+const repeatable = new Set(["ArrowLeft", "ArrowRight", "[", "]", "=", "-"]);
+
+export const handleReplayShortcut = (
+  e: KeyboardEvent,
+  a: KeyboardShortcutActions,
+  driving = false,
+) => {
+  if (e.target && ownsKeyboard(e.target)) return;
+  const vertical = !driving && (e.key === "ArrowUp" || e.key === "ArrowDown");
+  const sessionCombo = vertical && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey;
   if ((e.ctrlKey || e.metaKey || e.altKey) && !sessionCombo) return;
+  const key =
+    e.key === " "
+      ? "Space"
+      : e.key === "+"
+        ? "="
+        : e.key.length === 1
+          ? e.key.toUpperCase()
+          : e.key;
+  if (!vertical && !(driving ? driveKeys : replayKeys).has(key)) return;
   e.preventDefault();
   e.stopPropagation();
-  if (arrowVertical) {
-    if (sessionCombo) {
-      if (e.key === "ArrowUp") a.nextSession();
-      else a.prevSession();
-    } else if (e.shiftKey) {
-      if (e.key === "ArrowUp") a.nextYear();
-      else a.prevYear();
-    } else if (e.key === "ArrowUp") a.prevRound();
-    else a.nextRound();
-    return;
+  if (vertical) {
+    const up = key === "ArrowUp";
+    if (sessionCombo) return up ? a.nextSession() : a.prevSession();
+    if (e.shiftKey) return up ? a.nextYear() : a.prevYear();
+    return up ? a.prevRound() : a.nextRound();
   }
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-    a.seekTo(a.currentTimeMs + (e.key === "ArrowLeft" ? -1 : 1) * a.skipIntervalMs);
-    return;
-  }
-  if (e.repeat) return;
-  switch (e.key.toLowerCase()) {
-    case " ":
-      a.togglePlay();
-      break;
-    case "s":
-      a.cycleSpeed();
-      break;
-    case "m":
-      a.toggleRadio();
-      break;
-    case "i":
-      a.cycleSkipInterval();
-      break;
-    case "e":
-      a.toggleTimelineExpanded();
-      break;
-    case "t":
-      window.dispatchEvent(new Event("f1:toggle-telemetry"));
-      break;
-  }
+  if (!e.repeat || repeatable.has(key)) a.activate(key);
 };
 
-export const useKeyboardShortcuts = (actions: KeyboardShortcutActions) => {
+export const useKeyboardShortcuts = (actions: KeyboardShortcutActions, driving: boolean) => {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => handleReplayShortcut(e, actionsRef.current);
+    // A held driving key can keep repeating after the replay takes over.
+    const pressedHere = new Set<string>();
+    const handler = (e: KeyboardEvent) => {
+      if (e.repeat && !pressedHere.has(e.code)) return;
+      if (!e.repeat && !ownsKeyboard(e.target)) pressedHere.add(e.code);
+      handleReplayShortcut(e, actionsRef.current, driving);
+    };
+    const release = (e: KeyboardEvent) => pressedHere.delete(e.code);
     document.addEventListener("keydown", handler, true);
-    return () => document.removeEventListener("keydown", handler, true);
-  }, []);
+    document.addEventListener("keyup", release, true);
+    return () => {
+      document.removeEventListener("keydown", handler, true);
+      document.removeEventListener("keyup", release, true);
+    };
+  }, [driving]);
 };

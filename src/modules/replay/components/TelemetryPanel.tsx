@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { memo, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, memo, useMemo, useState } from "react";
 import type { ArchiveManifest } from "../../archive/types";
 import { TeamChip } from "../../shared";
 import type { CarTelemetryState } from "../hooks/useCarTelemetryData";
@@ -24,12 +24,15 @@ type TelemetryPanelProps = {
   activeOvertakes?: OpenF1Overtake[];
   isLoading?: boolean;
   currentTimeMs?: number;
+  /** Playback speed. */
+  speed?: number;
   archiveManifest?: ArchiveManifest | null;
   autoEnable?: boolean;
-  /** Asked when the shortcut is used: while 2D and 3D cross-fade, both have a panel. */
-  isShown?: () => boolean;
   telemetry: CarTelemetryState;
 };
+
+/** Time between two samples of the archive. */
+const SAMPLE_MS = 500;
 
 type OvertakeRole = "overtaking" | "overtaken" | null;
 type SessionStats = ReturnType<typeof computeSessionStats>;
@@ -198,9 +201,9 @@ export const TelemetryPanel = ({
   activeOvertakes = [],
   isLoading = false,
   currentTimeMs = 0,
+  speed = 1,
   archiveManifest = null,
   autoEnable = false,
-  isShown,
   telemetry,
 }: TelemetryPanelProps) => {
   const overtakeRoleMap = useMemo(() => {
@@ -222,21 +225,16 @@ export const TelemetryPanel = ({
       // Without storage the choice lasts until the page is closed.
     }
   };
-  useEffect(() => {
-    const handleKeyboardToggle = () => {
-      if (isShown?.() !== false) toggleTelemetry();
-    };
-    window.addEventListener("f1:toggle-telemetry", handleKeyboardToggle);
-    return () => window.removeEventListener("f1:toggle-telemetry", handleKeyboardToggle);
-  });
-
   const { payload } = telemetry;
   const hasTelemetryData = useMemo(() => hasCarTelemetryPayload(payload), [payload]);
   const readings = telemetryEnabled && hasTelemetryData;
   const stats = useMemo(() => (payload ? computeSessionStats(payload) : null), [payload]);
 
   return (
-    <div className="replay-list">
+    <div
+      className="replay-list"
+      style={{ "--replay-sample": `${SAMPLE_MS / speed}ms` } as CSSProperties}
+    >
       <div className="replay-list-head">
         <h2>{title}</h2>
         {Boolean(archiveManifest?.car?.chunks.length) && (
@@ -244,6 +242,8 @@ export const TelemetryPanel = ({
             type="button"
             role="switch"
             aria-checked={telemetryEnabled}
+            aria-keyshortcuts="T"
+            title="Toggle telemetry (T)"
             onClick={toggleTelemetry}
             className="site-switch"
           >

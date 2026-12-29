@@ -201,7 +201,7 @@ const estimateLapLocation = (
   return pointAlongLap(points, calibration.start + calibration.direction * progress);
 };
 
-const isRedFlagActive = (data: ReplaySessionData, currentTimeMs: number) => {
+export const isRedFlagActive = (data: ReplaySessionData, currentTimeMs: number) => {
   for (let index = data.raceControl.length - 1; index >= 0; index -= 1) {
     const event = data.raceControl[index];
     if (event.timestampMs > currentTimeMs) continue;

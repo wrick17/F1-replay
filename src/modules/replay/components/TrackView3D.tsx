@@ -1,5 +1,8 @@
-import { Minus, Plus, RotateCcw, RotateCw, Route } from "lucide-react";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { Gamepad2, Minus, Plus, RotateCcw, RotateCw, Route, Video } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import type { AudioFrame, AudioPlace } from "../audio/audio.types";
+import type { GameStats } from "../game/game.types";
+import { useDriveInput } from "../hooks/useDriveInput";
 import type { CarTelemetryPayload } from "../types/carTelemetry.types";
 import type { ReplaySessionData } from "../types/openf1.types";
 import type { TrackCorner, TrackViewProps } from "../types/replay.types";
@@ -7,26 +10,51 @@ import type { ReplayEnvironment } from "../utils/replayEnvironment.util";
 import type { ReplayMapView3D, ReplaySavedView3D } from "../utils/replayScene3d.util";
 import { openReplayScene3D, type ReplaySceneHost3D } from "../utils/replaySceneHost3d.util";
 import { toTrackPoints3D } from "../utils/track3d.util";
+import { DriveControls, DriveHUD } from "./DriveHUD";
+import { Tooltip } from "./Tooltip";
 
 /** The view to return to, for the circuit it belongs to. */
 export type ReplaySavedScene3D = { track: TrackViewProps["trackPath"]; view: ReplaySavedView3D };
 
 const CAMERA_BUTTONS = [
   {
+    shortcut: "[",
     label: "Orbit left",
     Icon: RotateCcw,
     move: (scene: ReplaySceneHost3D) => scene.orbit(-Math.PI / 12),
   },
   {
+    shortcut: "]",
     label: "Orbit right",
     Icon: RotateCw,
     move: (scene: ReplaySceneHost3D) => scene.orbit(Math.PI / 12),
   },
-  { label: "Zoom in", Icon: Plus, move: (scene: ReplaySceneHost3D) => scene.zoom(0.78) },
-  { label: "Zoom out", Icon: Minus, move: (scene: ReplaySceneHost3D) => scene.zoom(1.28) },
+  {
+    shortcut: "= Shift+=",
+    label: "Zoom in",
+    Icon: Plus,
+    move: (scene: ReplaySceneHost3D) => scene.zoom(0.78),
+  },
+  {
+    shortcut: "-",
+    label: "Zoom out",
+    Icon: Minus,
+    move: (scene: ReplaySceneHost3D) => scene.zoom(1.28),
+  },
 ];
 
+/** Why the followed car cannot be driven, by the place the scene reports for it. */
+const NO_DRIVING: Record<string, string> = {
+  pit: "This car is in the pit lane. You can drive it once it is back on the track",
+  none: "This car is not racing right now",
+};
+
 type TrackView3DProps = TrackViewProps & {
+  sound: ReactNode;
+  fullscreen: ReactNode;
+  soundActive: boolean;
+  seekId: number;
+  audio: { onAudioFrame: (frame: AudioFrame) => void; onAudioPlace: (place: AudioPlace) => void };
   active: boolean;
   circuitKey?: number;
   corners: TrackCorner[];
@@ -42,6 +70,15 @@ type TrackView3DProps = TrackViewProps & {
   /** The camera flies along the lap by itself. */
   tour: boolean;
   onTour: (tour: boolean) => void;
+  /** The driver being played as in the driving game. */
+  driving: number | null;
+  assists: boolean;
+  onAssists: () => void;
+  /** The camera rides on the followed or driven car. */
+  onboard: boolean;
+  onOnboard: () => void;
+  /** Starts the game as the followed driver, or ends it. */
+  onDrive: (drive: boolean) => void;
   /** Kept by the page because this component is unmounted in 2D. */
   savedViewRef: RefObject<ReplaySavedScene3D | null>;
   /** Set while a scene can be moved between the 2D map (0) and the user's own view (1). */
@@ -58,7 +95,20 @@ export default function TrackView3D(props: TrackView3DProps) {
   const latestPropsRef = useRef(props);
   const sceneRef = useRef<ReplaySceneHost3D | null>(null);
   const [canInitialize, setCanInitialize] = useState(false);
-  const { followDriver } = props;
+  const { followDriver, driving } = props;
+  const report = useRef<((stats: GameStats, reset: boolean) => void) | null>(null);
+  const reset = useDriveInput(sceneRef, driving, props.assists, props.onDrive);
+  const driveButton = useRef<HTMLButtonElement>(null);
+  const wasDriving = useRef(false);
+  const [followPlace, setFollowPlace] = useState("track");
+  /** The one place that decides whether the game can start; null when it can. */
+  const cannotDrive =
+    followDriver === null
+      ? "Select a driver to drive as them"
+      : driving === null
+        ? (NO_DRIVING[followPlace] ?? null)
+        : null;
+  const riding = props.onboard && followDriver !== null && !props.tour;
   latestPropsRef.current = props;
   const hasTrack = useMemo(() => toTrackPoints3D(props.trackPath).length >= 3, [props.trackPath]);
   const frame = {
@@ -70,6 +120,9 @@ export default function TrackView3D(props: TrackView3DProps) {
     data: props.data ?? null,
     follow: followDriver,
     tour: props.tour,
+    onboard: props.onboard,
+    soundActive: props.soundActive,
+    seekId: props.seekId,
   };
   const frameRef = useRef(frame);
   const sentRef = useRef<typeof frame | null>(null);
@@ -113,18 +166,26 @@ export default function TrackView3D(props: TrackView3DProps) {
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       },
       {
+        ...latestPropsRef.current.audio,
         onProgress: (progress) => latestPropsRef.current.onProgress(progress),
         onReady: () => {
           scene.setActive(latestPropsRef.current.active);
           approachRef.current = scene.approach;
           latestPropsRef.current.onReady(true);
         },
-        onStats: (_stats, view) => {
+        onStats: ({ followPlace = "track" }, view) => {
+          setFollowPlace(followPlace);
           savedViewRef.current = { track: trackPath, view };
         },
         onFollow: (driverNumber) => latestPropsRef.current.onFollowDriver(driverNumber),
         onTakeover: () => latestPropsRef.current.onTakeover(),
         onTourEnd: () => latestPropsRef.current.onTour(false),
+        onGame: (stats) => {
+          if (stats) {
+            report.current?.(stats, reset.current);
+            if (stats.phase === "racing") reset.current = false;
+          } else latestPropsRef.current.onDrive(false);
+        },
         onError: (message) => latestPropsRef.current.onError(message),
       },
     );
@@ -132,15 +193,25 @@ export default function TrackView3D(props: TrackView3DProps) {
     sentRef.current = frameRef.current;
     return () => {
       sceneRef.current = null;
+      latestPropsRef.current.onDrive(false);
       approachRef.current = null;
       onReady(false);
       scene.dispose();
     };
-  }, [canInitialize, hasTrack, trackPath, pitLanePath, surroundings, circuitKey]);
+  }, [canInitialize, hasTrack, trackPath, pitLanePath, surroundings, circuitKey, reset]);
 
   useEffect(() => {
     sceneRef.current?.setActive(props.active);
   }, [props.active]);
+
+  useEffect(() => {
+    if (driving !== null)
+      containerRef.current
+        ?.querySelector<HTMLElement>(".drive-controls")
+        ?.focus({ preventScroll: true });
+    else if (wasDriving.current) driveButton.current?.focus({ preventScroll: true });
+    wasDriving.current = driving !== null;
+  }, [driving]);
 
   const { glassSelector } = props;
   useEffect(() => {
@@ -187,7 +258,28 @@ export default function TrackView3D(props: TrackView3DProps) {
       className={`relative h-full w-full overflow-hidden bg-[#0b1217] ${props.className ?? ""}`}
       aria-label="Interactive 3D F1 circuit and driver positions"
     >
-      {hasTrack && (
+      {driving !== null && (
+        <>
+          <DriveControls
+            sound={props.sound}
+            fullscreen={props.fullscreen}
+            assists={props.assists}
+            onAssists={props.onAssists}
+            onboard={props.onboard}
+            onOnboard={props.onOnboard}
+            onLeave={() => props.onDrive(false)}
+          />
+          <DriveHUD
+            ref={report}
+            driver={driving}
+            trackPath={trackPath}
+            surroundings={surroundings}
+            driverNames={props.driverNames}
+            driverStates={props.driverStates}
+          />
+        </>
+      )}
+      {hasTrack && driving === null && (
         <div className="replay-camera">
           <label htmlFor="track-3d-driver">Follow driver</label>
           <select
@@ -212,31 +304,81 @@ export default function TrackView3D(props: TrackView3DProps) {
               </option>
             ))}
           </select>
-          <button type="button" className="replay-button" onClick={() => selectDriver(null)}>
+          <button
+            type="button"
+            className="replay-button"
+            aria-keyshortcuts="R"
+            title="Reset view (R)"
+            onClick={() => selectDriver(null)}
+          >
             Reset
           </button>
           <button
             type="button"
             className="replay-button"
             aria-pressed={props.tour}
-            title={props.tour ? "Stop the tour" : "Fly along the track and see its corners"}
+            aria-keyshortcuts="O"
+            title={props.tour ? "Stop the tour (O)" : "Fly along the track and see its corners (O)"}
             onClick={() => props.onTour(!props.tour)}
           >
             <Route size={16} /> Tour
           </button>
-          {CAMERA_BUTTONS.map(({ label, Icon, move }) => (
+          <Tooltip
+            content={
+              followDriver === null
+                ? "Select a driver to ride with them (C)"
+                : props.onboard
+                  ? "Leave the onboard camera (C)"
+                  : "See the race from this car (C)"
+            }
+          >
+            <button
+              type="button"
+              className="replay-button"
+              aria-keyshortcuts="C"
+              aria-pressed={riding}
+              aria-disabled={followDriver === null}
+              onClick={() => {
+                if (followDriver !== null) props.onOnboard();
+              }}
+            >
+              <Video size={16} /> Onboard
+            </button>
+          </Tooltip>
+          <Tooltip content={`${cannotDrive ?? "Drive this car yourself"} (D)`}>
+            <button
+              type="button"
+              className="replay-button"
+              aria-keyshortcuts="D"
+              ref={driveButton}
+              // Not `disabled`: the reason must stay within reach of the keyboard.
+              aria-disabled={cannotDrive !== null}
+              aria-describedby={cannotDrive ? "track-3d-no-driving" : undefined}
+              onClick={() => {
+                if (!cannotDrive) props.onDrive(true);
+              }}
+            >
+              <Gamepad2 size={16} /> Drive
+            </button>
+          </Tooltip>
+          <span id="track-3d-no-driving" className="sr-only">
+            {cannotDrive}
+          </span>
+          {CAMERA_BUTTONS.map(({ label, Icon, move, shortcut }) => (
             <button
               key={label}
               type="button"
               className="replay-button"
               aria-label={label}
-              title={label}
-              onClick={() => sceneRef.current && move(sceneRef.current)}
+              aria-keyshortcuts={shortcut}
+              aria-disabled={riding}
+              title={`${label} (${shortcut.startsWith("=") ? "+ or =" : shortcut})`}
+              onClick={() => !riding && sceneRef.current && move(sceneRef.current)}
             >
               <Icon size={16} />
             </button>
           ))}
-          <p>Drag to orbit, right-drag to pan, scroll to zoom</p>
+          {!riding && <p>Drag to orbit, right-drag to pan, scroll to zoom</p>}
         </div>
       )}
     </section>

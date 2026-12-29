@@ -1,20 +1,22 @@
 import {
+  HeadphoneOff,
+  Headphones,
   Loader2,
   Pause,
   Play,
   SkipBack,
   SkipForward,
-  Volume2,
-  VolumeX,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ControlsBarProps } from "../types/replay.types";
 import { formatTime } from "../utils/format.util";
 import { TimelineSlider } from "./TimelineSlider";
 import { Tooltip } from "./Tooltip";
 
 export const ControlsBar = ({
+  sound,
   isPlaying,
   isBuffering,
   speed,
@@ -42,7 +44,7 @@ export const ControlsBar = ({
   onPauseRadio,
   onResumeRadio,
   onMarkerClick,
-}: ControlsBarProps) => {
+}: ControlsBarProps & { sound?: ReactNode }) => {
   const radioTooltip = radioEnabled ? "Disable team radio" : "Enable team radio";
   const expandTooltip = expanded ? "Collapse timeline" : "Expand timeline";
   return (
@@ -75,6 +77,8 @@ export const ControlsBar = ({
         <button
           type="button"
           className="replay-button is-main"
+          title={isPlaying ? "Pause replay (Space)" : "Play replay (Space)"}
+          aria-keyshortcuts="Space"
           onClick={onTogglePlay}
           disabled={!canPlay}
           aria-label={canPlay ? (isPlaying ? "Pause replay" : "Play replay") : "Replay loading"}
@@ -89,30 +93,33 @@ export const ControlsBar = ({
             <Loader2 size={18} className="animate-spin" />
           )}
         </button>
-        <Tooltip content="Skip back">
+        <Tooltip content="Skip back (←)">
           <button
             type="button"
             className="replay-button"
+            aria-keyshortcuts="ArrowLeft"
             onClick={onSkipBack}
             aria-label="Skip back"
           >
             <SkipBack size={16} />
           </button>
         </Tooltip>
-        <Tooltip content="Change skip interval">
+        <Tooltip content="Change skip interval (I)">
           <button
             type="button"
             className="replay-button"
+            aria-keyshortcuts="I"
             onClick={onCycleSkipInterval}
             aria-label={`Skip interval ${skipIntervalLabel}`}
           >
             {skipIntervalLabel}
           </button>
         </Tooltip>
-        <Tooltip content="Skip forward">
+        <Tooltip content="Skip forward (→)">
           <button
             type="button"
             className="replay-button"
+            aria-keyshortcuts="ArrowRight"
             onClick={onSkipForward}
             aria-label="Skip forward"
           >
@@ -122,32 +129,36 @@ export const ControlsBar = ({
         {isBuffering && <output className="site-muted">Buffering</output>}
 
         <div>
-          <Tooltip content="Cycle playback speed">
+          <Tooltip content="Cycle playback speed (S)">
             <button
               type="button"
               className="replay-button"
+              aria-keyshortcuts="S"
               onClick={onCycleSpeed}
               aria-label="Cycle playback speed"
             >
               {speed}x
             </button>
           </Tooltip>
+          {sound}
           {hasTeamRadio && (
-            <Tooltip content={radioTooltip}>
+            <Tooltip content={`${radioTooltip} (M)`}>
               <button
                 type="button"
                 className="replay-button"
+                aria-keyshortcuts="M"
                 onClick={onRadioToggle}
                 aria-label={radioTooltip}
               >
-                {radioEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                {radioEnabled ? <Headphones size={16} /> : <HeadphoneOff size={16} />}
               </button>
             </Tooltip>
           )}
-          <Tooltip content={expandTooltip}>
+          <Tooltip content={`${expandTooltip} (E)`}>
             <button
               type="button"
               className="replay-button"
+              aria-keyshortcuts="E"
               onClick={onToggleExpanded}
               aria-label={expandTooltip}
             >

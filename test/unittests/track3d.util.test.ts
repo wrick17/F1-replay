@@ -341,3 +341,89 @@ test("cars keep moving on lap timing through a long gap in race positions, in 2D
  expect(computeDriverStates(data, 30_000, normalization)[1]).toMatchObject({ position: null, locationStatus: "unavailable" });
  expect(getNextPositionMs(data, 30_000)).toBe(64_000);
 });
+
+/** Two cars on a straight, 100 m from its middle; `x` gives each one's metres along it by time. */
+function twoCars(x: (id: number, seconds: number) => number) {
+  const drivers = [1, 2].map(driver_number => ({ driver_number, team_colour: "ffffff" }));
+  const data = {
+    meeting: {}, session: { session_key: 1, session_type: "Race" }, drivers, raceControl: [], pits: [],
+    trackGeometry: { points: [[0, 0], [2000, 0], [2000, 200], [0, 200]], rotation: 0 },
+    telemetryByDriver: Object.fromEntries(drivers.map(({ driver_number: id }) => [id, {
+      locations: Array.from({ length: 141 }, (_, i) => ({
+        timestampMs: 3000 + 100 * i, x: 1000 + x(id, (i - 70) / 10), y: 0, z: 0,
+      })),
+      laps: [{ timestampMs: 0, lap_duration: 60, lap_number: 1 }], positions: [], stints: [],
+    }])),
+  } as unknown as ReplaySessionData;
+  const { normalization } = buildTrack(data);
+  const m = normalization.scale;
+  const trackRoute = Array.from({ length: 201 }, (_, i) => ({
+    point: { x: (i * 10 - 1000) * m, z: 100 * m }, tangent: { x: 1, z: 0 },
+  }));
+  const side = { divider: [], barrier: [], impact: [], kerb: [], outer: trackRoute.map(() => 10 * m) };
+  const motion = createReplayCarMotion3D({ trackRoute, pitRoute: [], metersToWorld: m });
+  motion.setTrackPlan({
+    samples: trackRoute, pit: [], sides: [side, side],
+    racingLine: { offsetAt: () => 0, headingAt: () => 0, curvatureAt: () => 0 },
+  } as never);
+  return (timeMs: number) => {
+    const driverStates = computeDriverStates(data, timeMs, normalization);
+    for (const state of Object.values(driverStates)) {
+      state.position = toReplayPlane(state.position!);
+      state.direction = toReplayPlane(state.direction!);
+    }
+    const poses = motion.update({ data, driverStates, environment: { timeMs, rainfall: 0 } });
+    return [1, 2].map(id => {
+      const { position, yaw } = poses.get(id)!;
+      return { along: position.x / m, offset: 100 - position.z / m, yaw };
+    });
+  };
+}
+
+test("a car that stops pulls over and stays there, and nobody has to swerve", () => {
+  // Car 2 brakes to a halt at 10 s; car 1 comes by at speed two seconds later.
+  const cars = twoCars((id, seconds) => id === 1 ? 60 * (seconds - 2) : -8 * Math.min(0, seconds) ** 2);
+  const path = Array.from({ length: 101 }, (_, i) => cars(5500 + 100 * i));
+  expect(Math.abs(path[100][1].offset)).toBeGreaterThan(5);
+  for (const [, stopped] of path.slice(46)) expect(stopped.offset).toBeCloseTo(path[100][1].offset, 1);
+  for (let i = 1; i < path.length; i++) {
+    expect(Math.abs(path[i][1].offset - path[i - 1][1].offset)).toBeLessThan(0.3);
+    expect(Math.abs(path[i][0].offset)).toBeLessThan(0.1);
+  }
+  expect(cars(8000)).toEqual(path[25]);
+});
+
+test("a car pulls out once to pass a slower car, holds the side until clear and retraces it on seek", () => {
+  const cars = twoCars((id, seconds) => seconds * (id === 1 ? 60 : 50));
+  function positions(timeMs: number) {
+    const [passer, passed] = cars(timeMs);
+    expect(passed.offset).toBeCloseTo(0, 8);
+    return passer;
+  }
+  const path = Array.from({ length: 81 }, (_, i) => positions(6000 + 100 * i));
+  expect(path[0].offset).toBeCloseTo(0);
+  expect(path[80].offset).toBeCloseTo(0);
+  expect(Math.abs(path[25].offset)).toBeGreaterThan(0.5);
+  expect(Math.abs(path[40].offset)).toBeGreaterThan(2);
+  for (let i = 1; i < path.length; i++) {
+    const change = (path[i].offset - path[i - 1].offset) * Math.sign(path[40].offset);
+    expect(Math.abs(change)).toBeLessThan(0.25);
+    expect(i <= 40 ? change : -change).toBeGreaterThan(-1e-8);
+  }
+  expect((path[25].yaw - Math.PI / 2) * path[25].offset).toBeGreaterThan(0);
+  expect(positions(8500)).toEqual(path[25]);
+  expect(positions(10000)).toEqual(path[40]);
+});
+
+test("a car that noses ahead for a moment in the recording is not shown passing", () => {
+  // Car 1 closes in, leads by 0.8 m at 10 s and drops back.
+  const gap = (seconds: number) => 0.8 - 12 * seconds ** 2 / (1 + Math.abs(seconds));
+  const recorded = (id: number, seconds: number) => 60 * seconds + (id === 1 ? gap(seconds) : 0);
+  const cars = twoCars(recorded);
+  for (let timeMs = 7000; timeMs <= 13_000; timeMs += 100) {
+    const places = cars(timeMs).map(({ along }) => along);
+    expect(places[1] - places[0]).toBeGreaterThan(0);
+    for (const id of [1, 2])
+      expect(Math.abs(places[id - 1] - recorded(id, timeMs / 1000 - 10))).toBeLessThan(8);
+  }
+});

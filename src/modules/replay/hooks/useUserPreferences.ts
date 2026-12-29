@@ -4,6 +4,11 @@ import { SKIP_INTERVAL_OPTIONS, SPEED_OPTIONS } from "../constants/replay.consta
 const STORAGE_KEY = "f1-replay-prefs";
 
 type UserPreferences = {
+  soundEnabled: boolean;
+  volume: number;
+  assists: boolean;
+  /** The 3D camera rides on the followed or driven car. */
+  onboard: boolean;
   speed: number;
   skipIntervalMs: number;
   radioEnabled: boolean;
@@ -12,6 +17,10 @@ type UserPreferences = {
 };
 
 const DEFAULTS: UserPreferences = {
+  soundEnabled: true,
+  volume: 0.6,
+  assists: true,
+  onboard: false,
   speed: 1,
   skipIntervalMs: 10_000,
   radioEnabled: true,
@@ -25,7 +34,19 @@ const loadPrefs = (): UserPreferences => {
     if (!raw) return DEFAULTS;
     const parsed = JSON.parse(raw) as Partial<UserPreferences>;
     const view = parsed.view === "3d" || parsed.view === "2d" ? parsed.view : DEFAULTS.view;
-    return { ...DEFAULTS, ...parsed, view };
+    const volume =
+      typeof parsed.volume === "number" && parsed.volume > 0 && parsed.volume <= 1
+        ? parsed.volume
+        : DEFAULTS.volume;
+    return {
+      ...DEFAULTS,
+      ...parsed,
+      soundEnabled: parsed.soundEnabled !== false,
+      volume,
+      assists: parsed.assists !== false,
+      onboard: parsed.onboard === true,
+      view,
+    };
   } catch {
     return DEFAULTS;
   }
@@ -86,6 +107,15 @@ export const useUserPreferences = () => {
   );
 
   return {
+    soundEnabled: prefs.soundEnabled,
+    volume: prefs.volume,
+    setSoundEnabled: (soundEnabled: boolean) => update({ soundEnabled }),
+    setVolume: (volume: number) =>
+      update(volume === 0 ? { soundEnabled: false } : { volume, soundEnabled: true }),
+    assists: prefs.assists,
+    onboard: prefs.onboard,
+    toggleOnboard: () => update({ onboard: !prefsRef.current.onboard }),
+    toggleAssists: () => update({ assists: !prefsRef.current.assists }),
     speed: prefs.speed,
     skipIntervalMs: prefs.skipIntervalMs,
     radioEnabled: prefs.radioEnabled,

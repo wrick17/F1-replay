@@ -9,6 +9,7 @@
   --dock: 128px;
   --left: 288px;
   --right: 336px;
+  --minimap: min(26vh, clamp(170px, 14vw, 240px));
   position: relative;
   height: 100dvh;
   min-height: 0;
@@ -20,7 +21,7 @@
   --glass: #0b0e1299;
   --mute: #d0d4d8;
 }
-.replay-is-3d :is(.replay-header, .replay-dock, .replay-tower, .replay-inspector) {
+.replay-is-3d :is(.replay-header, .replay-dock, .replay-tower, .replay-inspector, .replay-minimap) {
   box-shadow: inset 0 0 0 1px #ffffff1f;
 }
 .replay-is-3d .replay-button:not(.is-main) {
@@ -115,7 +116,8 @@
 .replay-button:hover {
   background: #2a333e;
 }
-.replay-button:disabled {
+.replay-button:disabled,
+.replay-button[aria-disabled="true"] {
   color: #7d868f;
   cursor: default;
 }
@@ -234,6 +236,9 @@
   height: var(--dock);
   background: var(--glass);
 }
+.replay-is-3d .replay-camera :is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+}
 .replay-controls {
   display: flex;
   flex-direction: column;
@@ -266,6 +271,31 @@
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+.replay-sound {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.replay-sound input {
+  width: 76px;
+  height: 32px;
+  accent-color: var(--flood);
+  cursor: pointer;
+}
+.drive-controls > div + div:not(:empty) {
+  margin-top: 8px;
+}
+.drive-controls .replay-sound {
+  flex: 1;
+  min-width: 0;
+}
+.drive-controls .replay-sound button {
+  flex: none;
+}
+.drive-controls .replay-sound input {
+  min-width: 0;
+  flex: 1;
 }
 .replay-slider {
   position: relative;
@@ -482,8 +512,19 @@
   display: block;
   height: 100%;
   background: var(--paper);
-  /* No transition: 120 bars moving at once take most of a phone's frame. */
   transform-origin: left;
+}
+/* Each glide takes one sample, so a bar never rests between two. All bars of the list moving at
+   once take most of a phone's frame, so with touch only a driver shown alone has it. */
+@media (prefers-reduced-motion: no-preference) {
+  .replay-driver:only-child .replay-car i {
+    transition: transform var(--replay-sample) linear;
+  }
+  @media (pointer: fine) {
+    .replay-car i {
+      transition: transform var(--replay-sample) linear;
+    }
+  }
 }
 .replay-car .is-throttle {
   background: #4cc764;
@@ -633,6 +674,16 @@
 .replay-inspector {
   right: 20px;
   width: 320px;
+  max-height: calc(100% - var(--bar) - var(--dock) - var(--minimap) - 48px);
+}
+.replay-minimap {
+  position: absolute;
+  right: 20px;
+  bottom: calc(var(--dock) + 16px);
+  width: 320px;
+  height: var(--minimap);
+  padding: 4px;
+  background: var(--glass);
 }
 .replay-inspector .site-tabs {
   flex: none;
@@ -647,7 +698,7 @@
   display: none;
 }
 .replay-inspector-pane .replay-list {
-  max-height: calc(100dvh - var(--bar) - var(--dock) - 160px);
+  max-height: calc(100dvh - var(--bar) - var(--dock) - var(--minimap) - 176px);
   padding-top: 0;
 }
 .replay-inspector-pane .replay-driver {
@@ -720,7 +771,7 @@
   }
 }
 
-@media (max-width: 1599px) {
+@media (max-width: 1679px) {
   .replay-camera p {
     display: none;
   }
@@ -728,6 +779,25 @@
 @media (max-width: 1399px) {
   .replay-weather .is-extra {
     display: none;
+  }
+}
+@media (max-width: 1359px) {
+  .replay-camera label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .replay-camera select {
+    max-width: 120px;
+  }
+}
+
+/* On narrow desktops the camera and playback controls need a row each. */
+@media (max-width: 1199px) {
+  .replay-shell[data-view="3d"] {
+    --dock: 176px;
+  }
+  .replay-shell[data-view="3d"] .replay-controls {
+    padding-bottom: 72px;
   }
 }
 @media (max-width: 1099px) {
@@ -747,14 +817,8 @@
   .replay-tower {
     width: 190px;
   }
-  .replay-camera label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .replay-camera select {
-    max-width: 120px;
-  }
-  .replay-inspector {
+  .replay-inspector,
+  .replay-minimap {
     width: 288px;
   }
 }
@@ -956,5 +1020,191 @@
   .replay-hud,
   .replay-shell > .replay-panel {
     animation: none;
+  }
+}
+
+/* Keep the replay mounted so its panel selection and scroll positions survive Drive. */
+.replay-shell[data-driving] > :is(.replay-header, .replay-notices, .replay-hud, .replay-dock) {
+  display: none;
+}
+.replay-shell[data-driving] .replay-credit {
+  background: #0b0e12d9;
+  padding-inline: 4px;
+}
+.drive-panel {
+  position: absolute;
+  z-index: 11;
+  background: #0b0e12bf;
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 14px 18px;
+  pointer-events: none;
+}
+.drive-times,
+.drive-map {
+  left: 20px;
+}
+.drive-controls,
+.drive-speed {
+  right: 20px;
+}
+.drive-times,
+.drive-controls {
+  top: 16px;
+}
+.drive-map,
+.drive-speed {
+  bottom: 28px;
+}
+.drive-times,
+.drive-map {
+  width: clamp(224px, 17vw, 300px);
+}
+.drive-times > div,
+.drive-controls > div,
+.drive-speed > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drive-times strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+.drive-times dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin-top: 8px;
+}
+.drive-times dt:nth-child(5),
+.drive-times dd:nth-child(6) {
+  margin-top: 8px;
+}
+.drive-times dt,
+.drive-controls th,
+.drive-controls p {
+  color: var(--mute);
+}
+.drive-times dd {
+  text-align: right;
+  font-weight: 500;
+}
+.drive-map {
+  height: min(35vh, clamp(170px, 14vw, 240px));
+  padding: 4px;
+}
+.drive-speed,
+.drive-controls {
+  width: 268px;
+}
+.drive-speed > div {
+  color: var(--mute);
+}
+.drive-speed span {
+  margin-left: auto;
+}
+.drive-speed strong {
+  font:
+    600 36px / 1.25 "Saira Wide",
+    "Saira",
+    sans-serif;
+  color: var(--paper);
+  text-align: right;
+  min-width: 1ch;
+}
+.drive-speed strong:first-child {
+  min-width: 3ch;
+}
+.drive-speed strong:last-child {
+  color: var(--flood);
+}
+.drive-revs {
+  width: 58%;
+  height: 6px;
+  background: var(--line);
+}
+.drive-revs i {
+  display: block;
+  height: 100%;
+  background: var(--flood);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drive-map .track-map-dot,
+  .drive-revs i {
+    transition: transform 100ms linear;
+  }
+}
+.drive-controls {
+  pointer-events: auto;
+  max-height: calc(100% - 148px);
+  overflow-y: auto;
+  font-size: 14px;
+}
+/* It only takes the focus from the Drive button; its own controls show theirs. */
+.site .drive-controls:focus-visible {
+  outline: none;
+}
+.drive-controls button[aria-keyshortcuts="F"] {
+  flex: none;
+}
+.drive-controls button {
+  flex: 1;
+  font-size: 15px;
+}
+.drive-controls summary {
+  cursor: pointer;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.drive-controls table {
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+}
+.drive-controls th {
+  font-weight: 400;
+}
+.drive-controls p {
+  margin-top: 6px;
+}
+.drive-notice:not(:empty) {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  color: var(--ink);
+  background: var(--flood);
+  padding: 8px 18px;
+  font-size: 22px;
+  font-weight: 600;
+}
+@media (max-height: 600px), (max-width: 960px) {
+  .drive-panel {
+    padding: 8px 12px;
+  }
+  .drive-controls,
+  .drive-speed {
+    width: 246px;
+    right: 12px;
+  }
+  .drive-times,
+  .drive-map {
+    width: 200px;
+    left: 12px;
+  }
+  .drive-map {
+    height: min(32vh, 160px);
+    padding: 2px;
+  }
+  .drive-times {
+    font-size: 14px;
+  }
+  .drive-controls {
+    max-height: calc(100% - 136px);
+    line-height: 1.35;
+    font-size: 13px;
   }
 }

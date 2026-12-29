@@ -4,7 +4,21 @@ import { SiteLoading, SitePage, StatusMessage } from "../../shared";
 import { resolveLatestReplaySelection } from "../services/replayRoute.service";
 import { ReplayPage } from "./ReplayPage";
 
+// Read before the latest race or session selector replaces the URL.
+function readReplayDevMode() {
+  const flag = new URLSearchParams(window.location.search).get("dev");
+  const key = "f1-replay-dev";
+  try {
+    if (flag === "1") localStorage.setItem(key, "1");
+    if (flag === "0") localStorage.removeItem(key);
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return flag === "1";
+  }
+}
+
 export const ReplayRoutePage = () => {
+  const [dev] = useState(readReplayDevMode);
   const [ready, setReady] = useState(() => getReplayRouteParams(window.location.pathname) !== null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
@@ -57,5 +71,5 @@ export const ReplayRoutePage = () => {
     );
   }
 
-  return <ReplayPage />;
+  return <ReplayPage dev={dev} />;
 };

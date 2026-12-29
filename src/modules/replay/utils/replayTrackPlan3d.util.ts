@@ -79,17 +79,22 @@ export type TrackSide3D = {
   tarmac: number[];
   gravel: number[];
   outer: number[];
+  /** Shared edge between two stretches, in metres, and the facing sample on the other side. */
+  divider: ({ away: number; j: number; band: number } | undefined)[];
   /** 0..1 where a corner's runoff ends head-on. */ impact: number[];
 };
 
 /** Metres from the centre line to the nearest wall, or just past the road edge where none is. */
 export const roadLimitM = (
-  side: Pick<TrackSide3D, "barrier" | "outer" | "impact">,
+  side: Pick<TrackSide3D, "barrier" | "outer" | "impact" | "divider">,
   segment: number,
   fraction: number,
   metersToWorld: number,
 ) => {
-  const at = (i: number) => side.barrier[i] || side.outer[i];
+  const at = (i: number) => {
+    const divider = side.divider[i];
+    return divider ? divider.away * metersToWorld : side.barrier[i] || side.outer[i];
+  };
   const wall =
     (at(segment) + (at(segment + 1) - at(segment)) * fraction) / metersToWorld -
     (Math.max(side.impact[segment], side.impact[segment + 1]) > 0.3 ? 1.05 : 0);
@@ -638,7 +643,36 @@ export function* planReplayTrackside3D(context: ReplayWorldContext3D) {
           .map((corner) => within(sample.distance, corner.start + 2, corner.apex + 10, 4)),
       ),
     );
-    return { side, barrier, kerb, strip, tarmac, gravel, outer, impact };
+    // Two road surfaces can overlap where no barrier fits. Split them where the two
+    // centre lines are equally far away, ignoring a different deck at a bridge.
+    const divider = outer.map((edge, i) => {
+      if (barrier[i]) return undefined;
+      const { point } = samples[i];
+      const other = (away: number) => {
+        const p = offsetTrackFrame3D(samples[i], side * away);
+        return mainIndex(p.x, p.z, away, (j) => {
+          const gap = Math.abs(distances[j] - distances[i]);
+          return (
+            Math.min(gap, distances[count - 1] - gap) < 25 ||
+            Math.abs((samples[j].point.y ?? 0) - (point.y ?? 0)) > 2.5 * m
+          );
+        });
+      };
+      if (other(edge).segment < 0) return undefined;
+      let lo = 0,
+        hi = edge;
+      for (let n = 0; n < 14; n++) {
+        const mid = (lo + hi) / 2;
+        if (other(mid).segment < 0) lo = mid;
+        else hi = mid;
+      }
+      const { segment, fraction } = other(hi);
+      const j = segment + Math.round(fraction);
+      const { point: q, tangent } = samples[j];
+      const facing = (point.x - q.x) * tangent.z - (point.z - q.z) * tangent.x;
+      return { away: lo / m, j, band: facing < 0 ? 0 : 1 };
+    });
+    return { side, barrier, kerb, strip, tarmac, gravel, outer, impact, divider };
   }
   yield;
   const left = yield* planSide(-1);

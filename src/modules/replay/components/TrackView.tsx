@@ -109,6 +109,21 @@ const MapBackdrop = memo(
   },
 );
 
+export const trackPathD = (scaledTrack: ReturnType<typeof toPoint2D>[]) => {
+  let penDown = false;
+  return scaledTrack
+    .map((point) => {
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        penDown = false;
+        return "";
+      }
+      const command = penDown ? "L" : "M";
+      penDown = true;
+      return `${command}${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+    })
+    .join(" ");
+};
+
 export const TrackView = ({
   trackPath,
   pitLanePath = [],
@@ -173,20 +188,7 @@ export const TrackView = ({
         .join(" "),
     [scaledPit],
   );
-  const pathD = useMemo(() => {
-    let penDown = false;
-    return scaledTrack
-      .map((point) => {
-        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
-          penDown = false;
-          return "";
-        }
-        const command = penDown ? "L" : "M";
-        penDown = true;
-        return `${command}${point.x.toFixed(2)},${point.y.toFixed(2)}`;
-      })
-      .join(" ");
-  }, [scaledTrack]);
+  const pathD = useMemo(() => trackPathD(scaledTrack), [scaledTrack]);
   const activeDriver = focusedDriver ?? hoveredDriver ?? selectedDrivers[0];
   const entries = Object.entries(driverStates)
     .filter(

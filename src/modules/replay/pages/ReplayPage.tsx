@@ -1,19 +1,31 @@
 import { Box, Loader2, Map as MapIcon, Maximize2, Minimize2, PanelsTopLeft } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { HOME_PATH } from "../../../app/routing";
 import { ControlsBar } from "../components/ControlsBar";
 import { EventsPanel } from "../components/EventsPanel";
 import { ReplayGameHUD } from "../components/ReplayGameHUD";
+import { ReplaySound } from "../components/ReplaySound";
 import { SessionPicker } from "../components/SessionPicker";
 import { TelemetryPanel } from "../components/TelemetryPanel";
+import { TrackMap } from "../components/TrackMap";
 import { TrackView } from "../components/TrackView";
 import type { ReplaySavedScene3D } from "../components/TrackView3D";
 import { WeatherBadge } from "../components/WeatherBadge";
 import { SKIP_INTERVAL_LABELS, TRACK_TIME_GAP_MS } from "../constants/replay.constants";
 import { useCarTelemetryData } from "../hooks/useCarTelemetryData";
 import { useCircuitSurroundings } from "../hooks/useCircuitSurroundings";
-import { useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
+import { activateShortcut, useKeyboardShortcuts } from "../hooks/useKeyboardShortcuts";
 import { FLAT_ONLY, useMediaQuery } from "../hooks/useMediaQuery";
+import { useReplayAudio } from "../hooks/useReplayAudio";
 import { useReplayController } from "../hooks/useReplayController";
 import { useReplayData } from "../hooks/useReplayData";
 import {
@@ -31,6 +43,7 @@ import { buildTimelineEvents, getActiveOvertakes } from "../services/events.serv
 import { computeTelemetryRows } from "../services/telemetry.service";
 import { getWeatherAtTime } from "../services/weather.service";
 import { formatTime } from "../utils/format.util";
+import { toPoint2D } from "../utils/geometry.util";
 import { getReplayEnvironment } from "../utils/replayEnvironment.util";
 import { toTrackPoints3D } from "../utils/track3d.util";
 import "../components/replay.css";
@@ -51,7 +64,9 @@ const warm3D = () => {
 const savesData = () =>
   Boolean((navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
 
-export const ReplayPage = () => {
+const SoundTest = lazy(() => import("../components/SoundTest"));
+
+export const ReplayPage = ({ dev = false }: { dev?: boolean }) => {
   const session = useSessionState();
   const prefs = useUserPreferences();
 
@@ -178,10 +193,15 @@ export const ReplayPage = () => {
 
   const { currentRadio, isAudioPlaying, playRadio, stopRadio, pauseRadio, resumeRadio } =
     useTeamRadio();
+  useEffect(() => {
+    if (!prefs.radioEnabled) stopRadio();
+  }, [prefs.radioEnabled, stopRadio]);
+  const [seekId, setSeekId] = useState(0);
   const replaySeekTo = replay.seekTo;
   const handleSeek = useCallback(
     (timestampMs: number) => {
       void requestWindow(timestampMs);
+      setSeekId((id) => id + 1);
       replaySeekTo(timestampMs);
     },
     [replaySeekTo, requestWindow],
@@ -217,6 +237,18 @@ export const ReplayPage = () => {
     if (tour) setFollowDriver(null);
     setTouring(tour);
   }, []);
+  const [driving, setDriving] = useState<number | null>(null);
+  /** The replay stands still during a game; this tells whether it then plays on. */
+  const playAfterDriveRef = useRef(false);
+  const handleDrive = (drive: boolean) => {
+    if (drive === (driving !== null) || (drive && followDriver === null)) return;
+    if (drive) {
+      setTouring(false);
+      playAfterDriveRef.current = replay.wantsToPlay();
+    }
+    if (playAfterDriveRef.current && drive === replay.wantsToPlay()) replay.togglePlay();
+    setDriving(drive ? followDriver : null);
+  };
   const [isFullscreen, setIsFullscreen] = useState(false);
   useEffect(() => {
     const update = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -227,6 +259,11 @@ export const ReplayPage = () => {
   useEffect(() => {
     handleFollowDriver(null);
   }, [data?.session.session_key]);
+  // Another race was chosen: the game ends, and the replay does not play on in between.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of race ends the game
+  useEffect(() => {
+    setDriving(null);
+  }, [session.year, session.round, session.sessionType, data?.session.session_key]);
   const flatOnly = useMediaQuery(FLAT_ONLY);
   const [chose3D, setWants3D] = useState(prefs.view === "3d");
   const wants3D = chose3D && !flatOnly;
@@ -241,10 +278,34 @@ export const ReplayPage = () => {
     null,
   );
   const show3D = wants3D && sceneReady;
-  const show3DRef = useRef(show3D);
-  show3DRef.current = show3D;
-  const is3DShown = useCallback(() => show3DRef.current, []);
-  const is2DShown = useCallback(() => !show3DRef.current, []);
+  const audio = useReplayAudio({
+    requested: wants3D,
+    shown: show3D,
+    enabled: prefs.soundEnabled,
+    volume: prefs.volume,
+    paused: !replay.isPlaying && driving === null,
+    ducked: isAudioPlaying,
+  });
+  const sound =
+    show3D && audio.available ? (
+      <ReplaySound
+        active={audio.active}
+        volume={prefs.soundEnabled ? prefs.volume : 0}
+        onToggle={() => {
+          if (!audio.active) audio.resume();
+          prefs.setSoundEnabled(!audio.active);
+        }}
+        onVolume={(volume) => {
+          if (volume > 0) audio.resume();
+          prefs.setVolume(volume);
+        }}
+      />
+    ) : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the game ends with the 3D view, as when the window gets too small for it
+  useEffect(() => {
+    if (!show3D) handleDrive(false);
+  }, [show3D]);
+
   const savedView3DRef = useRef<ReplaySavedScene3D | null>(null);
   const {
     moving: viewMoving,
@@ -291,6 +352,7 @@ export const ReplayPage = () => {
     setSceneError(null);
     setTouring(false);
     if (!wants3D) {
+      if (prefs.soundEnabled) audio.resume();
       setPanelsVisible(true);
       if (!sceneReady && !Scene) handleSceneProgress(0);
     }
@@ -377,22 +439,18 @@ export const ReplayPage = () => {
   }, [availableSessionTypes, session]);
 
   // Keyboard shortcuts
-  useKeyboardShortcuts({
-    togglePlay: replay.togglePlay,
-    seekTo: handleSeek,
-    currentTimeMs: replay.currentTimeMs,
-    skipIntervalMs: prefs.skipIntervalMs,
-    cycleSpeed: prefs.cycleSpeed,
-    toggleRadio: prefs.toggleRadio,
-    cycleSkipInterval: prefs.cycleSkipInterval,
-    toggleTimelineExpanded: prefs.toggleTimelineExpanded,
-    nextRound,
-    prevRound,
-    nextYear,
-    prevYear,
-    nextSession,
-    prevSession,
-  });
+  useKeyboardShortcuts(
+    {
+      activate: activateShortcut,
+      nextRound,
+      prevRound,
+      nextYear,
+      prevYear,
+      nextSession,
+      prevSession,
+    },
+    driving !== null,
+  );
 
   const skipIntervalLabel =
     SKIP_INTERVAL_LABELS[prefs.skipIntervalMs] ?? `${prefs.skipIntervalMs / 1000}s`;
@@ -432,7 +490,6 @@ export const ReplayPage = () => {
   const telemetryPanelFor = (in3D: boolean) => (
     <TelemetryPanel
       autoEnable={in3D}
-      isShown={in3D ? is3DShown : is2DShown}
       title={in3D ? (followDriver === null ? "Leader" : "Following") : "Drivers"}
       driverStates={driverStates}
       rows={
@@ -444,6 +501,7 @@ export const ReplayPage = () => {
       }
       activeOvertakes={activeOvertakes}
       isLoading={isBlockingLoad}
+      speed={prefs.speed}
       currentTimeMs={replay.currentTimeMs}
       archiveManifest={manifest}
       telemetry={carTelemetry}
@@ -484,8 +542,26 @@ export const ReplayPage = () => {
       onSessionTypeChange={session.setSessionType}
     />
   );
+  const fullscreen = show3D && document.fullscreenEnabled && (
+    <button
+      type="button"
+      className="replay-button"
+      aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+      aria-keyshortcuts="F"
+      title={isFullscreen ? "Exit fullscreen (F)" : "Enter fullscreen (F)"}
+      onClick={() => {
+        const action = document.fullscreenElement
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen();
+        void action.catch(() => setSceneError("Fullscreen is unavailable in this browser."));
+      }}
+    >
+      {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+    </button>
+  );
   const playbackControls = (
     <ControlsBar
+      sound={driving === null ? sound : null}
       isPlaying={replay.isPlaying}
       isBuffering={replay.isBuffering}
       speed={prefs.speed}
@@ -520,18 +596,33 @@ export const ReplayPage = () => {
   const preparingHud = loading3D && loadedPercent >= 75;
   const hud =
     show3D || preparingHud ? (
-      <ReplayGameHUD
-        rows={telemetryRows}
-        driverStates={driverStates}
-        events={timelineEvents}
-        currentTimeMs={replay.currentTimeMs}
-        startTimeMs={sessionStartMs}
-        onSeek={handleSeek}
-        telemetryPanel={telemetryPanelFor(true)}
-        eventsPanel={eventsPanel}
-        followDriver={followDriver}
-        onFollowDriver={handleFollowDriver}
-      />
+      <>
+        <ReplayGameHUD
+          rows={telemetryRows}
+          driverStates={driverStates}
+          events={timelineEvents}
+          currentTimeMs={replay.currentTimeMs}
+          startTimeMs={sessionStartMs}
+          onSeek={handleSeek}
+          telemetryPanel={telemetryPanelFor(true)}
+          eventsPanel={eventsPanel}
+          followDriver={followDriver}
+          onFollowDriver={handleFollowDriver}
+        />
+        <TrackMap
+          className="replay-minimap"
+          label="Circuit map with the position of every car"
+          trackPath={trackPath}
+          driverStates={driverStates}
+          cars={Object.entries(driverStates).flatMap(([driver, { position }]) => {
+            const point = position && toPoint2D(position);
+            return point && Number.isFinite(point.x) && Number.isFinite(point.y)
+              ? [{ driver: Number(driver), ...point }]
+              : [];
+          })}
+          chosen={followDriver}
+        />
+      </>
     ) : null;
   // The side that is leaving fades out as it last looked, without doing any more work.
   const lastFlatRef = useRef<Record<"telemetry" | "events", ReactNode> | null>(null);
@@ -574,6 +665,7 @@ export const ReplayPage = () => {
       className={`site replay-shell ${show3D || viewMoving ? "replay-is-3d" : ""} ${viewMoving ? "replay-view-moving" : ""}`}
       data-view={show3D ? "3d" : "2d"}
       data-list={list}
+      data-driving={driving !== null || undefined}
     >
       <header className="replay-header">
         <a href={HOME_PATH} className="replay-logo">
@@ -588,32 +680,18 @@ export const ReplayPage = () => {
                 type="button"
                 className="replay-button"
                 aria-label={panelsVisible ? "Hide replay panels" : "Show replay panels"}
-                title={panelsVisible ? "Hide panels" : "Show panels"}
+                aria-keyshortcuts="P"
+                title={panelsVisible ? "Hide panels (P)" : "Show panels (P)"}
                 aria-pressed={panelsVisible}
                 onClick={() => setPanelsVisible((previous) => !previous)}
               >
                 <PanelsTopLeft size={16} />
               </button>
             )}
-            {show3D && document.fullscreenEnabled && (
-              <button
-                type="button"
-                className="replay-button"
-                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                onClick={() => {
-                  const action = document.fullscreenElement
-                    ? document.exitFullscreen()
-                    : document.documentElement.requestFullscreen();
-                  void action.catch(() =>
-                    setSceneError("Fullscreen is unavailable in this browser."),
-                  );
-                }}
-              >
-                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-              </button>
-            )}
+            {driving === null && fullscreen}
             <button
+              aria-keyshortcuts="V"
+              title={wants3D ? "Switch to 2D view (V)" : "Switch to 3D view (V)"}
               ref={viewToggleRef}
               type="button"
               className="replay-button"
@@ -650,6 +728,16 @@ export const ReplayPage = () => {
         )}
       </header>
 
+      {dev && (
+        <Suspense fallback={null}>
+          <SoundTest
+            shown={show3D}
+            active={audio.active}
+            available={audio.available}
+            onMute={audio.setMuted}
+          />
+        </Suspense>
+      )}
       <div className="replay-notices">
         {isHeaderLoading ? (
           <output>
@@ -708,6 +796,11 @@ export const ReplayPage = () => {
         {Scene && (
           <div ref={spatialRef} className="replay-spatial" inert={!show3D} aria-hidden={!show3D}>
             <Scene
+              audio={audio.callbacks}
+              soundActive={audio.active && show3D}
+              seekId={seekId}
+              fullscreen={fullscreen}
+              sound={sound}
               surroundings={surroundings}
               circuitKey={data?.meeting.circuit_key}
               corners={corners}
@@ -725,14 +818,22 @@ export const ReplayPage = () => {
               telemetry={carTelemetry.payload}
               data={data}
               glassSelector={
-                show3D
-                  ? `.replay-header, .replay-dock${panelsVisible ? ", .replay-tower, .replay-inspector" : ""}`
-                  : null
+                driving !== null
+                  ? ".drive-panel"
+                  : show3D
+                    ? `.replay-header, .replay-dock${panelsVisible ? ", .replay-tower, .replay-inspector, .replay-minimap" : ""}`
+                    : null
               }
               followDriver={followDriver}
               onFollowDriver={handleFollowDriver}
               tour={touring}
               onTour={handleTour}
+              driving={driving}
+              assists={prefs.assists}
+              onAssists={prefs.toggleAssists}
+              onboard={prefs.onboard}
+              onOnboard={prefs.toggleOnboard}
+              onDrive={handleDrive}
               savedViewRef={savedView3DRef}
               approachRef={approachRef}
               onReady={setSceneReady}
@@ -747,7 +848,7 @@ export const ReplayPage = () => {
       {(show3D || viewMoving || preparingHud) && (
         <div
           className={`replay-hud ${(show3D && panelsVisible) || viewMoving ? "" : "invisible"}`}
-          inert={!show3D || !panelsVisible}
+          inert={!show3D || !panelsVisible || driving !== null}
         >
           {hudShown}
         </div>
@@ -770,7 +871,9 @@ export const ReplayPage = () => {
       </aside>
       <aside className="replay-panel is-events">{flatShown?.events}</aside>
 
-      <footer className="replay-dock">{playbackControls}</footer>
+      <footer className="replay-dock" inert={driving !== null}>
+        {playbackControls}
+      </footer>
       {surroundings && (
         <div className="replay-credit">
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">

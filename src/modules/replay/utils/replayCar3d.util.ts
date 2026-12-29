@@ -61,6 +61,7 @@ import {
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  type Vector3,
   Vector4,
 } from "three/webgpu";
 import { createReplayCanvas3D } from "./replayCanvas3d.util";
@@ -131,6 +132,8 @@ export type ReplayCarModel3D = {
   length: number;
   createCar(driverNumber: number, color: string, label: string): Group;
   updateCar(car: Group, pose: ReplayCarPose): void;
+  /** Turns a place on the sprung body, in metres from the middle of its floor, into a world one. */
+  toWorld(car: Group, place: Vector3): Vector3;
   dispose(): void;
 };
 
@@ -720,6 +723,11 @@ export async function loadReplayCarModel3D(onReceiving?: () => void): Promise<Re
       return car;
     },
     updateCar,
+    toWorld(car, place) {
+      const { chassis } = car.userData.rig as CarRig;
+      chassis.updateWorldMatrix(true, false);
+      return place.applyMatrix4(chassis.matrixWorld);
+    },
     dispose() {
       for (const geometry of [
         ...bodyGeometries,
