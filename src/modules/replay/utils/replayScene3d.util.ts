@@ -31,6 +31,7 @@ import {
   constrainMapCamera3D,
   createCameraClearance3D,
   fitTrackOverviewCamera3D,
+  glideCamera3D,
   mapViewCamera3D,
 } from "./mapCamera3d.util";
 import { REPLAY_CAR_LAYER_3D } from "./replayAtmosphere3d.util";
@@ -126,6 +127,8 @@ const CHASE = { height: 12, behind: 25, target: 0.6 };
 /** Cars park nose out, so a garage is watched from the lane, low enough to look inside. */
 const GARAGE_VIEW = { height: 3.6, behind: -13, target: 0.6 };
 const FOLLOW_SECONDS = 1.3;
+/** Time constant of the zoom and orbit buttons; they arrive after about three of these. */
+const GLIDE_SECONDS = 0.12;
 const STATS_INTERVAL_MS = 100;
 const PROGRAM_ERROR = "The 3D circuit could not prepare its graphics on this device.";
 const UP = new Vector3(0, 1, 0);
@@ -301,6 +304,9 @@ export const createReplayScene3D = (
   let overviewDistance = 1;
   const savedView = init.savedView?.follow === frame.follow ? init.savedView : null;
   let overview = savedView?.overview ?? true;
+  /** What is left of the zoom (as a logarithm) and the turn asked for with the buttons. */
+  const glide = { zoom: 0, turn: 0 };
+  const stopGlide = () => Object.assign(glide, { zoom: 0, turn: 0 });
   let previousFollow: number | null = savedView?.follow ?? null;
   let previousReplayTime: number | null = null;
   // Seconds left of the flight to a newly followed car.
@@ -373,6 +379,7 @@ export const createReplayScene3D = (
 
   const resetOverview = () => {
     overview = true;
+    stopGlide();
     lift = 0;
     liftSpeed = 0;
     controls.target.copy(overviewTarget);
@@ -808,6 +815,15 @@ export const createReplayScene3D = (
     camera.position.y -= lift;
     // A flight keeps to the clock when frames are slow, or it would hang half way.
     updateCars(seconds, MathUtils.clamp(interval / 1000, 0, 0.2));
+    if (followTransition > 0) stopGlide();
+    // The first frame after a rest has no useful interval of its own.
+    const glideSeconds = interval > 250 ? 1 / 60 : seconds;
+    glideCamera3D(
+      camera,
+      controls,
+      glide,
+      reducedMotion ? 1 : 1 - Math.exp(-glideSeconds / GLIDE_SECONDS),
+    );
     const controlsChanged = controls.update();
     controls.maxDistance = constrainMapCamera3D(
       camera,
@@ -855,7 +871,10 @@ export const createReplayScene3D = (
     stats.cameraTargetZ = controls.target.z.toFixed(6);
     stats.cameraPanning = String(controls.enablePan);
     reportStats();
-    return controlsChanged || steeringSettling || followTransition > 0 || moved || waiting;
+    const gliding = glide.zoom !== 0 || glide.turn !== 0;
+    return (
+      controlsChanged || steeringSettling || followTransition > 0 || moved || gliding || waiting
+    );
   };
 
   function start() {
@@ -874,6 +893,7 @@ export const createReplayScene3D = (
     }
     dragging = true;
     overview = false;
+    stopGlide();
     followTransition = 0;
   });
   controls.addEventListener("end", () => {
@@ -1135,25 +1155,13 @@ export const createReplayScene3D = (
       );
     },
     orbit: (angle: number) => {
-      restoreOwnView();
       overview = false;
-      const offset = camera.position.clone().sub(controls.target).applyAxisAngle(UP, angle);
-      camera.position.copy(controls.target).add(offset);
-      camera.lookAt(controls.target);
-      controls.update();
+      glide.turn += angle;
       start();
     },
     zoom: (factor: number) => {
-      restoreOwnView();
       overview = false;
-      const offset = camera.position.clone().sub(controls.target);
-      const distance = MathUtils.clamp(
-        offset.length() * factor,
-        controls.minDistance,
-        controls.maxDistance,
-      );
-      camera.position.copy(controls.target).add(offset.setLength(distance));
-      controls.update();
+      glide.zoom += Math.log(factor);
       start();
     },
     reset: () => {

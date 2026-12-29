@@ -1,7 +1,7 @@
 import { expect,test } from "bun:test";
 import {PerspectiveCamera,Spherical,Vector3} from "three/webgpu";
 import type {MapPolygon} from "../../src/modules/replay/types/circuitSurroundings.types";
-import {cameraLift3D,constrainMapCamera3D,fitTrackOverviewCamera3D} from "../../src/modules/replay/utils/mapCamera3d.util";
+import {cameraLift3D,constrainMapCamera3D,fitTrackOverviewCamera3D,glideCamera3D} from "../../src/modules/replay/utils/mapCamera3d.util";
 import {mapContainsPoint} from "../../src/modules/replay/utils/circuitMapGeometry.util";
 
 const coverage:MapPolygon=[[[-2.2,-2.2],[2.2,-2.2],[2.2,2.2],[-2.2,2.2],[-2.2,-2.2]]];
@@ -53,4 +53,23 @@ test("camera lift clears its position and intervening terrain", () => {
  const ridge = cameraLift3D(position, target, (x) => x > 4.9 && x < 5.1 ? 1 : 0, 0.2);
  expect(ridge.required).toBe(0);
  expect(ridge.eased).toBeGreaterThan(0);
+});
+
+test("zoom and orbit buttons glide to the asked view, add up and stop at the limits",()=>{
+ const camera=new PerspectiveCamera(),target=new Vector3(1,0,2),controls={target,minDistance:.5,maxDistance:4};
+ camera.position.set(1,0,4);
+ const glide={zoom:Math.log(.78)*2,turn:Math.PI/12};
+ let last=2;
+ for(let frame=0;frame<120&&(glide.zoom||glide.turn);frame++){
+  glideCamera3D(camera,controls,glide,.13);
+  const distance=camera.position.distanceTo(target);
+  expect(distance).toBeLessThanOrEqual(last);expect(last/distance).toBeLessThan(1.1);last=distance;
+ }
+ expect(Math.abs(glide.zoom)+Math.abs(glide.turn)).toBe(0);
+ expect(last).toBeCloseTo(2*.78*.78,8);
+ expect(Math.atan2(camera.position.x-target.x,camera.position.z-target.z)).toBeCloseTo(Math.PI/12,8);
+ glide.zoom=5;
+ for(let frame=0;frame<120&&glide.zoom;frame++)glideCamera3D(camera,controls,glide,.13);
+ expect(camera.position.distanceTo(target)).toBeCloseTo(4,8);
+ expect(glide.zoom).toBe(0);
 });

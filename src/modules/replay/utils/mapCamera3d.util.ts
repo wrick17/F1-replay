@@ -259,3 +259,22 @@ export const cameraLift3D = (
   }
   return { required: Math.max(0, required), eased: Math.max(0, eased) };
 };
+
+/** Moves the camera by a share of the zoom and turn that are left, and takes it off them. */
+export const glideCamera3D = (
+  camera: PerspectiveCamera,
+  controls: { target: Vector3; minDistance: number; maxDistance: number },
+  glide: { zoom: number; turn: number },
+  share: number,
+) => {
+  if (!glide.zoom && !glide.turn) return;
+  const part = Math.max(Math.abs(glide.zoom), Math.abs(glide.turn)) < 0.001 ? 1 : share;
+  const offset = camera.position.clone().sub(controls.target);
+  const wanted = offset.length() * Math.exp(glide.zoom * part);
+  const distance = Math.min(controls.maxDistance, Math.max(controls.minDistance, wanted));
+  offset.applyAxisAngle(camera.up, glide.turn * part).setLength(distance);
+  camera.position.copy(controls.target).add(offset);
+  // Clicks past the limit must not have to be undone before the other button works.
+  glide.zoom = distance === wanted ? glide.zoom * (1 - part) : 0;
+  glide.turn *= 1 - part;
+};
